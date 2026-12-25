@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import * as faceapi from "@vladmandic/face-api";
+let faceapi;
 import { supabase } from "../../lib/supabase";
 
 const MATCH_THRESHOLD = 0.5; // lower = stricter
@@ -39,7 +39,7 @@ export default function VerifyPage() {
   const [running, setRunning] = useState(false);
 
   useEffect(() => {
-    async function init() {
+    async function init() { faceapi = await import("@vladmandic/face-api");
       const { data: userData } = await supabase.auth.getUser();
       if (!userData.user) {
         setStatus("noUser");
