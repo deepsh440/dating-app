@@ -1,62 +1,87 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
+import { getPhotoUrl } from "../../lib/photos";
+import { GENDERS, LOOKING_FOR, INTENTS, FOOD } from "../../lib/options";
+
+const gradient = { background: "linear-gradient(90deg, var(--brand), var(--accent))" };
+
+function labelOf(list, value) {
+  return list.find((i) => i.value === value)?.label || value;
+}
+
+function Row({ label, value }) {
+  if (!value) return null;
+  return (
+    <div className="flex justify-between gap-4 text-sm">
+      <span style={{ color: "var(--muted)" }}>{label}</span>
+      <span className="font-semibold text-right">{value}</span>
+    </div>
+  );
+}
+
+function Chips({ label, items }) {
+  if (!items || items.length === 0) return null;
+  return (
+    <div>
+      <p className="mb-2 text-sm" style={{ color: "var(--muted)" }}>{label}</p>
+      <div className="flex flex-wrap gap-2">
+        {items.map((item) => (
+          <span
+            key={item}
+            className="rounded-full border px-2.5 py-0.5 text-xs"
+            style={{ borderColor: "#f0d6e0", color: "var(--muted)", background: "#fff" }}
+          >
+            {item}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export default function ProfilePage() {
+  const router = useRouter();
+  const fileRef = useRef(null);
   const [user, setUser] = useState(null);
   const [status, setStatus] = useState("loading");
-  const [name, setName] = useState("");
-  const [age, setAge] = useState("");
-  const [bio, setBio] = useState("");
-  const [photoUrl, setPhotoUrl] = useState("");
-  const [message, setMessage] = useState("");
+  const [profile, setProfile] = useState(null);
+  const [photoUrl, setPhotoUrl] = useState(null);
   const [uploading, setUploading] = useState(false);
+  const [message, setMessage] = useState("");
+  const [confirmText, setConfirmText] = useState("");
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
-    async function load() {
-      const { data: userData } = await supabase.auth.getUser();
-      if (!userData.user) {
-        setStatus("noUser");
-        return;
-      }
-      setUser(userData.user);
-
-      const { data } = await supabase
-        .from("profiles")
-        .select("*")
-        .eq("id", userData.user.id)
-        .maybeSingle();
-
-      if (data) {
-        setName(data.name);
-        setAge(String(data.age));
-        setBio(data.bio || "");
-        if (data.photo_path) {
-          const { data: signed } = await supabase.storage
-            .from("profile-photos")
-            .createSignedUrl(data.photo_path, 3600);
-          if (signed) setPhotoUrl(signed.signedUrl);
-        }
-      }
-      setStatus("ready");
-    }
     load();
   }, []);
 
-  async function handleSave(e) {
-    e.preventDefault();
-    setMessage("");
+  async function load() {
+    const { data: userData } = await supabase.auth.getUser();
+    if (!userData.user) {
+      setStatus("noUser");
+      return;
+    }
+    setUser(userData.user);
 
-    const { error } = await supabase.from("profiles").upsert({
-      id: user.id,
-      name,
-      age: Number(age),
-      bio,
-    });
+    const { data } = await supabase
+      .from("profiles")
+      .select("*")
+      .eq("id", userData.user.id)
+      .maybeSingle();
 
-    setMessage(error ? "Error: " + error.message : "Profile saved.");
+    if (!data || !data.gender) {
+      setProfile(data);
+      setStatus("incomplete");
+      return;
+    }
+
+    setProfile(data);
+    setPhotoUrl(await getPhotoUrl(data.photo_path));
+    setStatus("ready");
   }
 
   async function handlePhoto(e) {
@@ -75,6 +100,7 @@ export default function ProfilePage() {
     if (uploadError) {
       setUploading(false);
       setMessage("Upload error: " + uploadError.message);
+      e.target.value = "";
       return;
     }
 
@@ -87,72 +113,192 @@ export default function ProfilePage() {
     if (dbError) {
       setMessage("Error: " + dbError.message);
     } else if (!updated || updated.length === 0) {
-      setMessage("Save your profile details first, then upload a photo.");
+      setMessage("Complete your profile first, then add a photo.");
     } else {
-      const { data: signed } = await supabase.storage
-        .from("profile-photos")
-        .createSignedUrl(path, 3600);
-      if (signed) setPhotoUrl(signed.signedUrl);
-      setMessage("Photo saved.");
+      setProfile((prev) => ({ ...prev, photo_path: path }));
+      setPhotoUrl(await getPhotoUrl(path));
+      setMessage("Photo updated.");
     }
 
     setUploading(false);
+    e.target.value = "";
+  }
+
+  async function togglePause() {
+    setMessage("");
+    const next = !profile.paused;
+
+    const { error } = await supabase
+      .from("profiles")
+      .update({ paused: next })
+      .eq("id", user.id);
+
+    if (error) {
+      setMessage("Error: " + error.message);
+      return;
+    }
+    setProfile((prev) => ({ ...prev, paused: next }));
+    setMessage(
+      next
+        ? "Your profile is paused. Others can't see it until you turn it back on."
+        : "Your profile is visible again."
+    );
+  }
+
+  async function deleteAccount() {
+    if (confirmText !== "DELETE") {
+      setMessage("Type DELETE in the box to confirm.");
+      return;
+    }
+    setDeleting(true);
+    setMessage("");
+
+    const { data: files } = await supabase.storage
+      .from("profile-photos")
+      .list(user.id, { limit: 100 });
+
+    if (files && files.length > 0) {
+      await supabase.storage
+        .from("profile-photos")
+        .remove(files.map((f) => `${user.id}/${f.name}`));
+    }
+
+    const { error } = await supabase.rpc("delete_my_account");
+
+    if (error) {
+      setDeleting(false);
+      setMessage("Error: " + error.message);
+      return;
+    }
+
+    await supabase.auth.signOut();
+    router.push("/");
   }
 
   if (status === "loading") {
-    return <main className="p-8">Loading...</main>;
+    return <main className="p-8 text-center">Loading...</main>;
   }
 
   if (status === "noUser") {
     return (
-      <main className="flex min-h-screen flex-col items-center justify-center gap-4 p-8">
+      <main className="card fade-in mx-auto mt-16 flex max-w-sm flex-col items-center gap-4 text-center">
         <p>You need to sign up first.</p>
-        <Link href="/signup" className="underline">Go to signup</Link>
+        <Link href="/signup" className="btn btn-primary">Go to signup</Link>
+      </main>
+    );
+  }
+
+  if (status === "incomplete") {
+    return (
+      <main className="card fade-in mx-auto mt-16 flex max-w-sm flex-col items-center gap-4 text-center">
+        <p>Finish setting up your profile to see it here.</p>
+        <Link href="/onboarding" className="btn btn-primary">Complete profile</Link>
       </main>
     );
   }
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-4 p-8">
-      <h1 className="text-2xl font-semibold">Your profile</h1>
+    <main className="fade-in mx-auto flex min-h-screen w-full max-w-md flex-col gap-6 p-6">
+      <h1 className="brand-text text-center text-3xl font-extrabold">Your profile</h1>
 
-      {photoUrl && (
-        <img src={photoUrl} alt="Your photo" className="h-40 w-40 rounded object-cover" />
+      {message && (
+        <p className="rounded-full bg-white px-5 py-2 text-center font-semibold shadow" style={{ color: "var(--ink)" }}>
+          {message}
+        </p>
       )}
-      <input type="file" accept="image/*" onChange={handlePhoto} disabled={uploading} />
-      {uploading && <p>Uploading photo...</p>}
 
-      <form onSubmit={handleSave} className="flex w-full max-w-sm flex-col gap-3">
-        <input
-          type="text"
-          placeholder="Name"
-          required
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          className="rounded border p-2"
-        />
-        <input
-          type="number"
-          placeholder="Age (18 or older)"
-          required
-          min={18}
-          max={99}
-          value={age}
-          onChange={(e) => setAge(e.target.value)}
-          className="rounded border p-2"
-        />
-        <textarea
-          placeholder="A short bio"
-          value={bio}
-          onChange={(e) => setBio(e.target.value)}
-          className="rounded border p-2"
-          rows={4}
-        />
-        <button type="submit" className="rounded bg-black p-2 text-white">
-          Save profile
+      <div className="card flex flex-col items-center gap-4">
+        {photoUrl ? (
+          <img src={photoUrl} alt="Your photo" className="h-80 w-full rounded-2xl object-cover" />
+        ) : (
+          <div
+            className="flex h-80 w-full items-center justify-center rounded-2xl"
+            style={{ background: "#fff0f5", color: "var(--muted)" }}
+          >
+            No photo yet
+          </div>
+        )}
+
+        {profile.verified && (
+          <span className="rounded-full px-4 py-1 text-sm font-bold text-white" style={gradient}>
+            ✓ Verified
+          </span>
+        )}
+
+        <button
+          type="button"
+          onClick={() => fileRef.current?.click()}
+          disabled={uploading}
+          className="btn btn-ghost btn-sm"
+        >
+          {uploading ? "Uploading..." : "Update photo"}
         </button>
-      </form>
-      {message && <p className="max-w-sm text-center">{message}</p>}
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={handlePhoto}
+        />
+      </div>
+
+      <div className="card flex flex-col gap-4">
+        <div>
+          <h2 className="text-2xl font-bold">{profile.name}, {profile.age}</h2>
+          {profile.city && (
+            <p className="text-sm" style={{ color: "var(--muted)" }}>{profile.city}</p>
+          )}
+        </div>
+
+        {profile.bio && <p>{profile.bio}</p>}
+
+        <Row label="I am" value={labelOf(GENDERS, profile.gender)} />
+        <Row label="Looking for" value={labelOf(LOOKING_FOR, profile.looking_for)} />
+        <Row label="I want" value={labelOf(INTENTS, profile.intent)} />
+        <Row label="Food" value={labelOf(FOOD, profile.food)} />
+
+        <Chips label="Singers" items={profile.singers} />
+        <Chips label="Music genres" items={profile.genres} />
+        <Chips label="Movie genres" items={profile.movie_genres} />
+        <Chips label="Languages" items={profile.languages} />
+        <Chips label="Interests" items={profile.interests} />
+
+        <Link href="/onboarding" className="btn btn-primary">Edit profile</Link>
+      </div>
+
+      <div className="card flex flex-col gap-3">
+        <p className="text-sm font-bold">Visibility</p>
+        <p className="text-sm" style={{ color: "var(--muted)" }}>
+          {profile.paused
+            ? "Your profile is paused. It's hidden from Browse and from others' matches."
+            : "Your profile is visible to matches on Browse."}
+        </p>
+        <button type="button" onClick={togglePause} className="btn btn-ghost">
+          {profile.paused ? "Make my profile visible" : "Pause my profile"}
+        </button>
+      </div>
+
+      <div className="card flex flex-col gap-3 border-2 border-rose-100">
+        <p className="text-sm font-bold text-rose-600">Delete my account</p>
+        <p className="text-sm" style={{ color: "var(--muted)" }}>
+          This permanently deletes your profile, photos, likes, matches, and messages. It can't be undone.
+        </p>
+        <input
+          className="field"
+          placeholder="Type DELETE to confirm"
+          value={confirmText}
+          onChange={(e) => setConfirmText(e.target.value)}
+        />
+        <button
+          type="button"
+          onClick={deleteAccount}
+          disabled={deleting}
+          className="btn"
+          style={{ background: "#e11d48", color: "#fff" }}
+        >
+          {deleting ? "Deleting..." : "Delete my account"}
+        </button>
+      </div>
     </main>
   );
 }

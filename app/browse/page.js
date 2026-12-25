@@ -3,11 +3,130 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
+import { matchBreakdown } from "../../lib/match";
+import { getPhotoUrl } from "../../lib/photos";
+import {
+  INTENTS,
+  FOOD,
+  LANGUAGES,
+  GENRES,
+  SINGERS,
+  MOVIE_GENRES,
+  INTERESTS,
+} from "../../lib/options";
+import LikeButton from "../../components/LikeButton";
+
+const asOptions = (list) => list.map((v) => ({ value: v, label: v }));
+
+const FILTER_SECTIONS = [
+  { key: "intent", label: "What they want", options: INTENTS },
+  { key: "food", label: "Food", options: FOOD },
+  { key: "languages", label: "Languages", options: asOptions(LANGUAGES) },
+  { key: "genres", label: "Music genres", options: asOptions(GENRES) },
+  { key: "singers", label: "Singers", options: asOptions(SINGERS) },
+  { key: "movie_genres", label: "Movie genres", options: asOptions(MOVIE_GENRES) },
+  { key: "interests", label: "Interests", options: asOptions(INTERESTS) },
+];
+
+const emptyFilters = {
+  intent: [],
+  food: [],
+  languages: [],
+  genres: [],
+  singers: [],
+  movie_genres: [],
+  interests: [],
+};
+
+// Both people must want the other's gender.
+function isCompatible(me, other) {
+  const iWant =
+    me.looking_for === "everyone" ||
+    (me.looking_for === "men" && other.gender === "man") ||
+    (me.looking_for === "women" && other.gender === "woman");
+
+  const theyWant =
+    other.looking_for === "everyone" ||
+    (other.looking_for === "men" && me.gender === "man") ||
+    (other.looking_for === "women" && me.gender === "woman");
+
+  return iWant && theyWant;
+}
+
+// Within a category: any selected option matches.
+// Across categories: every category with a selection must match.
+function matchesFilters(p, filters, cityOnly, myCity) {
+  for (const key of Object.keys(filters)) {
+    const selected = filters[key];
+    if (selected.length === 0) continue;
+
+    const value = p[key];
+    if (Array.isArray(value)) {
+      if (!value.some((v) => selected.includes(v))) return false;
+    } else if (!selected.includes(value)) {
+      return false;
+    }
+  }
+
+  if (cityOnly && (p.city || "").trim().toLowerCase() !== myCity) return false;
+  return true;
+}
+
+function WhyYouMatch({ rows }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="w-full">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="btn btn-ghost btn-sm w-full"
+      >
+        {open ? "Hide details" : "Why you match"}
+      </button>
+
+      {open && (
+        <div className="fade-in mt-3 flex flex-col gap-3 text-left">
+          {rows.map((r) => (
+            <div key={r.key}>
+              <div className="flex justify-between text-sm font-semibold">
+                <span>{r.label}</span>
+                <span style={{ color: r.matched ? "var(--brand-dark)" : "var(--muted)" }}>
+                  {Math.round(r.value * 100)}%
+                </span>
+              </div>
+              <div className="mt-1 flex flex-wrap gap-2">
+                {r.shared.length > 0 ? (
+                  r.shared.map((item) => (
+                    <span
+                      key={item}
+                      className="rounded-full px-3 py-1 text-xs font-bold text-white"
+                      style={{ background: "linear-gradient(90deg, var(--brand), var(--accent))" }}
+                    >
+                      {item}
+                    </span>
+                  ))
+                ) : (
+                  <span className="text-xs" style={{ color: "var(--muted)" }}>
+                    Nothing in common here
+                  </span>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function BrowsePage() {
   const [user, setUser] = useState(null);
   const [status, setStatus] = useState("loading");
-  const [profiles, setProfiles] = useState([]);
+  const [allProfiles, setAllProfiles] = useState([]);
+  const [myCity, setMyCity] = useState("");
+  const [filters, setFilters] = useState(emptyFilters);
+  const [cityOnly, setCityOnly] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [message, setMessage] = useState("");
 
   useEffect(() => {
@@ -25,7 +144,7 @@ export default function BrowsePage() {
 
     const { data: myProfile } = await supabase
       .from("profiles")
-      .select("verified")
+      .select("*")
       .eq("id", me.id)
       .maybeSingle();
 
@@ -33,6 +152,12 @@ export default function BrowsePage() {
       setStatus("notVerified");
       return;
     }
+    if (!myProfile.gender || !myProfile.looking_for) {
+      setStatus("needsOnboarding");
+      return;
+    }
+
+    setMyCity((myProfile.city || "").trim().toLowerCase());
 
     const { data: liked } = await supabase
       .from("likes")
@@ -46,23 +171,37 @@ export default function BrowsePage() {
       .eq("verified", true)
       .neq("id", me.id);
 
-    const visible = (others || []).filter((p) => !likedIds.includes(p.id));
+    const candidates = (others || [])
+      .filter((p) => !likedIds.includes(p.id))
+      .filter((p) => p.gender && p.looking_for)
+      .filter((p) => isCompatible(myProfile, p));
 
-    const withPhotos = await Promise.all(
-      visible.map(async (p) => {
-        let photoUrl = null;
-        if (p.photo_path) {
-          const { data: signed } = await supabase.storage
-            .from("profile-photos")
-            .createSignedUrl(p.photo_path, 3600);
-          photoUrl = signed ? signed.signedUrl : null;
-        }
-        return { ...p, photoUrl };
+    const withExtras = await Promise.all(
+      candidates.map(async (p) => {
+        const photoUrl = await getPhotoUrl(p.photo_path);
+        const { score, rows } = matchBreakdown(myProfile, p);
+        const bothLike = rows.find((r) => r.key === "singers")?.shared || [];
+        return { ...p, photoUrl, score, rows, bothLike };
       })
     );
 
-    setProfiles(withPhotos);
+    withExtras.sort((a, b) => b.score - a.score);
+    setAllProfiles(withExtras);
     setStatus("ready");
+  }
+
+  function toggleOption(key, value) {
+    setFilters((prev) => ({
+      ...prev,
+      [key]: prev[key].includes(value)
+        ? prev[key].filter((v) => v !== value)
+        : [...prev[key], value],
+    }));
+  }
+
+  function clearFilters() {
+    setFilters(emptyFilters);
+    setCityOnly(false);
   }
 
   async function handleLike(profile) {
@@ -73,7 +212,11 @@ export default function BrowsePage() {
       .insert({ from_id: user.id, to_id: profile.id });
 
     if (error) {
-      setMessage("Error: " + error.message);
+      setMessage(
+        error.message.includes("Daily like limit")
+          ? error.message
+          : "Error: " + error.message
+      );
       return;
     }
 
@@ -84,7 +227,7 @@ export default function BrowsePage() {
       .eq("to_id", user.id)
       .maybeSingle();
 
-    setProfiles((prev) => prev.filter((p) => p.id !== profile.id));
+    setAllProfiles((prev) => prev.filter((p) => p.id !== profile.id));
     setMessage(
       theyLikedMe
         ? `It's a match with ${profile.name}!`
@@ -93,47 +236,197 @@ export default function BrowsePage() {
   }
 
   if (status === "loading") {
-    return <main className="p-8">Loading...</main>;
+    return <main className="p-8 text-center">Loading...</main>;
   }
 
   if (status === "noUser") {
     return (
-      <main className="flex min-h-screen flex-col items-center justify-center gap-4 p-8">
+      <main className="card fade-in mx-auto mt-16 flex max-w-sm flex-col items-center gap-4 text-center">
         <p>You need to sign up first.</p>
-        <Link href="/signup" className="underline">Go to signup</Link>
+        <Link href="/signup" className="btn btn-primary">Go to signup</Link>
       </main>
     );
   }
 
   if (status === "notVerified") {
     return (
-      <main className="flex min-h-screen flex-col items-center justify-center gap-4 p-8">
+      <main className="card fade-in mx-auto mt-16 flex max-w-sm flex-col items-center gap-4 text-center">
         <p>Verify your profile before you can browse.</p>
-        <Link href="/verify" className="underline">Go to verification</Link>
+        <Link href="/verify" className="btn btn-primary">Go to verification</Link>
       </main>
     );
   }
 
+  if (status === "needsOnboarding") {
+    return (
+      <main className="card fade-in mx-auto mt-16 flex max-w-sm flex-col items-center gap-4 text-center">
+        <p>Finish your profile so we can find your matches.</p>
+        <Link href="/onboarding" className="btn btn-primary">Complete profile</Link>
+      </main>
+    );
+  }
+
+  const activeCount =
+    Object.values(filters).reduce((sum, list) => sum + list.length, 0) +
+    (cityOnly ? 1 : 0);
+
+  const visible = allProfiles.filter((p) =>
+    matchesFilters(p, filters, cityOnly, myCity)
+  );
+
   return (
-    <main className="flex min-h-screen flex-col items-center gap-6 p-8">
-      <h1 className="text-2xl font-semibold">Browse profiles</h1>
-      {message && <p className="text-center">{message}</p>}
-      {profiles.length === 0 && <p>No new profiles right now.</p>}
-      {profiles.map((p) => (
-        <div key={p.id} className="flex w-full max-w-sm flex-col items-center gap-3 rounded border p-4">
-          {p.photoUrl && (
-            <img src={p.photoUrl} alt={p.name} className="h-64 w-64 rounded object-cover" />
-          )}
-          <h2 className="text-xl font-semibold">{p.name}, {p.age}</h2>
-          {p.bio && <p className="text-center">{p.bio}</p>}
+    <main className="fade-in mx-auto flex min-h-screen w-full max-w-6xl flex-col items-center gap-6 p-6">
+      <h1 className="brand-text text-3xl font-extrabold">Browse profiles</h1>
+
+      {message && (
+        <p className="rounded-full bg-white px-5 py-2 text-center font-semibold text-rose-600 shadow">
+          {message}
+        </p>
+      )}
+
+      <div className="flex w-full max-w-3xl flex-col gap-3">
+        <div className="flex items-center justify-between gap-3">
           <button
-            onClick={() => handleLike(p)}
-            className="rounded bg-black px-6 py-2 text-white"
+            type="button"
+            onClick={() => setFiltersOpen((o) => !o)}
+            className="btn btn-ghost btn-sm"
           >
-            Like
+            {filtersOpen ? "Hide filters" : "Show filters"}
+            {activeCount > 0 && (
+              <span
+                className="ml-2 rounded-full px-2 py-0.5 text-xs font-bold text-white"
+                style={{ background: "linear-gradient(90deg, var(--brand), var(--accent))" }}
+              >
+                {activeCount}
+              </span>
+            )}
           </button>
+
+          {activeCount > 0 && (
+            <button type="button" onClick={clearFilters} className="btn btn-ghost btn-sm">
+              Clear all
+            </button>
+          )}
         </div>
-      ))}
+
+        {filtersOpen && (
+          <div className="card fade-in flex flex-col gap-5 text-left">
+            <div>
+              <p className="mb-2 text-sm font-bold">Location</p>
+              <div className="flex flex-wrap gap-2">
+                <Chip selected={cityOnly} onClick={() => setCityOnly((c) => !c)}>
+                  Only my city
+                </Chip>
+              </div>
+            </div>
+
+            {FILTER_SECTIONS.map((section) => (
+              <div key={section.key}>
+                <p className="mb-2 text-sm font-bold">
+                  {section.label}
+                  {filters[section.key].length > 0 && (
+                    <span className="ml-2 font-normal" style={{ color: "var(--muted)" }}>
+                      ({filters[section.key].length} selected)
+                    </span>
+                  )}
+                </p>
+                <div className="flex max-h-48 flex-wrap gap-2 overflow-y-auto">
+                  {section.options.map((opt) => (
+                    <Chip
+                      key={opt.value}
+                      selected={filters[section.key].includes(opt.value)}
+                      onClick={() => toggleOption(section.key, opt.value)}
+                    >
+                      {opt.label}
+                    </Chip>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <p className="text-sm" style={{ color: "var(--muted)" }}>
+          Showing {visible.length} of {allProfiles.length} people
+        </p>
+      </div>
+
+      {visible.length === 0 ? (
+        <p className="card text-center">
+          {allProfiles.length === 0
+            ? "No new matches right now. Check back soon!"
+            : "No one matches these filters. Try removing a few."}
+        </p>
+      ) : (
+        <>
+          <p className="text-sm font-semibold" style={{ color: "var(--muted)" }}>
+            Scroll sideways to see more
+          </p>
+
+          <div className="flex w-full snap-x snap-mandatory gap-6 overflow-x-auto pb-6">
+            {visible.map((p) => (
+              <div
+                key={p.id}
+                className="card relative flex w-80 shrink-0 snap-center flex-col items-center gap-4"
+              >
+                <span
+                  className="absolute right-4 top-4 rounded-full px-3 py-1 text-sm font-bold text-white"
+                  style={{ background: "linear-gradient(90deg, var(--brand), var(--accent))" }}
+                >
+                  {p.score}% match
+                </span>
+
+                {p.photoUrl && (
+                  <img
+                    src={p.photoUrl}
+                    alt={p.name}
+                    className="h-72 w-full rounded-2xl object-cover"
+                  />
+                )}
+
+                <h2 className="text-2xl font-bold">
+                  {p.name}, {p.age}
+                </h2>
+
+                {p.city && (
+                  <p className="text-sm" style={{ color: "var(--muted)" }}>{p.city}</p>
+                )}
+
+                {p.bio && (
+                  <p className="text-center" style={{ color: "var(--muted)" }}>{p.bio}</p>
+                )}
+
+                {p.bothLike.length > 0 && (
+                  <p className="text-center text-sm font-semibold text-pink-600">
+                    You both like: {p.bothLike.slice(0, 3).join(", ")}
+                  </p>
+                )}
+
+                <WhyYouMatch rows={p.rows} />
+
+                <LikeButton onLike={() => handleLike(p)} />
+              </div>
+            ))}
+          </div>
+        </>
+      )}
     </main>
+  );
+}
+
+function Chip({ selected, onClick, children }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="rounded-full border-2 px-3 py-1 text-sm font-semibold transition hover:scale-105"
+      style={{
+        borderColor: selected ? "var(--brand)" : "#f0d6e0",
+        background: selected ? "linear-gradient(90deg, var(--brand), #ff758f)" : "#fff",
+        color: selected ? "#fff" : "var(--ink)",
+      }}
+    >
+      {children}
+    </button>
   );
 }
