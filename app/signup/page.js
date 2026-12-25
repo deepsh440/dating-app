@@ -43,11 +43,13 @@ export default function SignupPage() {
     }
 
     if (data.session) {
-      router.push("/onboarding");
+      router.push("/start");
       return;
     }
 
-    setMessage("Check your email and click the confirmation link to finish signing up.");
+    setMessage(
+      "Check your email and click the confirmation link. After that, you'll complete your profile and blink verification before you can explore."
+    );
   }
 
   return (

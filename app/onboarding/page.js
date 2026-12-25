@@ -192,7 +192,7 @@ export default function OnboardingPage() {
       setMessage("Error: " + error.message);
       return;
     }
-    router.push(isEditing ? "/profile" : "/browse");
+    router.push(isEditing ? "/profile" : "/start");
   }
 
   if (!loaded) {
