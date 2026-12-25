@@ -10,8 +10,8 @@ const HEAD_TURN = 0.08;
 
 let faceapi = null;
 
-function fastOptions() {
-  return new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.3 });
+function liveOptions() {
+  return new faceapi.TinyFaceDetectorOptions({ inputSize: 512, scoreThreshold: 0.2 });
 }
 
 function accurateOptions() {
@@ -22,9 +22,13 @@ function average(list) {
   return list.reduce((a, b) => a + b, 0) / list.length;
 }
 
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
 // Reads eye openness and head direction from one video frame.
-async function readFace(video, options) {
-  const result = await faceapi.detectSingleFace(video, options).withFaceLandmarks(true);
+async function readFace(video) {
+  const result = await faceapi.detectSingleFace(video, liveOptions()).withFaceLandmarks(true);
   if (!result) return null;
 
   const pts = result.landmarks.positions;
@@ -42,13 +46,24 @@ async function readFace(video, options) {
   return { ear, yaw };
 }
 
+// Waits until the camera shows a face, up to a time limit.
+async function waitForFace(video, timeoutMs) {
+  const end = Date.now() + timeoutMs;
+  while (Date.now() < end) {
+    const f = await readFace(video);
+    if (f) return true;
+    await sleep(150);
+  }
+  return false;
+}
+
 // Passes if the eyes stay closed for about 1.5 seconds.
 async function checkEyesHeldClosed(video, threshold) {
   const end = Date.now() + 10000;
   let closedSince = null;
 
   while (Date.now() < end) {
-    const f = await readFace(video, fastOptions());
+    const f = await readFace(video);
     if (!f) continue;
 
     if (f.ear < threshold) {
@@ -68,7 +83,7 @@ async function checkHeadTurn(video, centerYaw) {
   let turnedOther = false;
 
   while (Date.now() < end && !(turnedOne && turnedOther)) {
-    const f = await readFace(video, fastOptions());
+    const f = await readFace(video);
     if (!f) continue;
 
     const delta = f.yaw - centerYaw;
@@ -150,20 +165,28 @@ export default function VerifyPage() {
   }, []);
 
   async function runVerification(video) {
-    setMessage("Look straight at the camera for 2 seconds...");
+    setMessage("Looking for your face...");
+    const found = await waitForFace(video, 8000);
+    if (!found) {
+      setMessage("We can't see your face yet. Move closer, improve the light, and keep your face in the middle of the preview.");
+      return;
+    }
+
+    setMessage("Face found. Look straight at the camera for 2 seconds...");
     const ears = [];
     const yaws = [];
-    const calibrateEnd = Date.now() + 2000;
-    while (Date.now() < calibrateEnd) {
-      const f = await readFace(video, fastOptions());
+    const calStart = Date.now();
+    while (ears.length < 5 && Date.now() - calStart < 6000) {
+      const f = await readFace(video);
       if (f) {
         ears.push(f.ear);
         yaws.push(f.yaw);
       }
+      await sleep(100);
     }
 
-    if (ears.length < 4) {
-      setMessage("Face not clear. Improve the light, keep your face in the frame, and try again.");
+    if (ears.length < 3) {
+      setMessage("Face not clear. Improve the light, keep your face in the middle of the preview, and try again.");
       return;
     }
 
@@ -227,6 +250,7 @@ export default function VerifyPage() {
 
     videoRef.current.srcObject = stream;
     await videoRef.current.play();
+    await sleep(800);
     await runVerification(videoRef.current);
 
     stream.getTracks().forEach((t) => t.stop());
@@ -276,7 +300,7 @@ export default function VerifyPage() {
   return (
     <Shell title="Verify it's you">
       <p className="text-sm" style={{ color: "var(--muted)" }}>
-        We compare your live face with your profile photo. You'll hold your eyes closed, or turn your head.
+        Sit in good light and keep your face in the middle of the preview. Then press Start.
       </p>
 
       <video
