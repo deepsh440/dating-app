@@ -5,30 +5,77 @@ import Link from "next/link";
 import { supabase } from "../../lib/supabase";
 
 const MATCH_THRESHOLD = 0.5;
-const BLINK_FRACTION = 0.85;
+const EYE_CLOSED_FRACTION = 0.85;
+const HEAD_TURN = 0.08;
 
 let faceapi = null;
 
 function fastOptions() {
-  return new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.3 });
+  return new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.3 });
 }
 
 function accurateOptions() {
   return new faceapi.TinyFaceDetectorOptions({ inputSize: 608, scoreThreshold: 0.3 });
 }
 
-function eyeRatio(eye) {
-  const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-  return (d(eye[1], eye[5]) + d(eye[2], eye[4])) / (2 * d(eye[0], eye[3]));
+function average(list) {
+  return list.reduce((a, b) => a + b, 0) / list.length;
 }
 
-async function measureEar(video) {
-  const result = await faceapi
-    .detectSingleFace(video, fastOptions())
-    .withFaceLandmarks(true);
+// Reads eye openness and head direction from one video frame.
+async function readFace(video, options) {
+  const result = await faceapi.detectSingleFace(video, options).withFaceLandmarks(true);
   if (!result) return null;
+
   const pts = result.landmarks.positions;
-  return (eyeRatio(pts.slice(36, 42)) + eyeRatio(pts.slice(42, 48))) / 2;
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const eyeRatio = (eye) =>
+    (dist(eye[1], eye[5]) + dist(eye[2], eye[4])) / (2 * dist(eye[0], eye[3]));
+  const ear = (eyeRatio(pts.slice(36, 42)) + eyeRatio(pts.slice(42, 48))) / 2;
+
+  const jawLeft = pts[0];
+  const jawRight = pts[16];
+  const nose = pts[30];
+  const width = jawRight.x - jawLeft.x;
+  const yaw = width ? (nose.x - (jawLeft.x + jawRight.x) / 2) / width : 0;
+
+  return { ear, yaw };
+}
+
+// Passes if the eyes stay closed for about 1.5 seconds.
+async function checkEyesHeldClosed(video, threshold) {
+  const end = Date.now() + 10000;
+  let closedSince = null;
+
+  while (Date.now() < end) {
+    const f = await readFace(video, fastOptions());
+    if (!f) continue;
+
+    if (f.ear < threshold) {
+      if (closedSince === null) closedSince = Date.now();
+      if (Date.now() - closedSince >= 1500) return true;
+    } else {
+      closedSince = null;
+    }
+  }
+  return false;
+}
+
+// Passes if the head turns clearly to one side and then to the other.
+async function checkHeadTurn(video, centerYaw) {
+  const end = Date.now() + 10000;
+  let turnedOne = false;
+  let turnedOther = false;
+
+  while (Date.now() < end && !(turnedOne && turnedOther)) {
+    const f = await readFace(video, fastOptions());
+    if (!f) continue;
+
+    const delta = f.yaw - centerYaw;
+    if (delta < -HEAD_TURN) turnedOne = true;
+    if (delta > HEAD_TURN) turnedOther = true;
+  }
+  return turnedOne && turnedOther;
 }
 
 function Shell({ title, children }) {
@@ -103,37 +150,37 @@ export default function VerifyPage() {
   }, []);
 
   async function runVerification(video) {
-    setMessage("Look straight at the camera...");
-    const openSamples = [];
+    setMessage("Look straight at the camera for 2 seconds...");
+    const ears = [];
+    const yaws = [];
     const calibrateEnd = Date.now() + 2000;
     while (Date.now() < calibrateEnd) {
-      const ear = await measureEar(video);
-      if (ear !== null) openSamples.push(ear);
-    }
-
-    if (openSamples.length < 5) {
-      setMessage("Face not clear. Improve the light and try again.");
-      return;
-    }
-
-    const openEar = openSamples.reduce((a, b) => a + b, 0) / openSamples.length;
-    const closedThreshold = openEar * BLINK_FRACTION;
-
-    setMessage("Now blink once.");
-    const blinkEnd = Date.now() + 10000;
-    let sawClosed = false;
-    let blinked = false;
-
-    while (Date.now() < blinkEnd && !blinked) {
-      const ear = await measureEar(video);
-      if (ear !== null) {
-        if (ear < closedThreshold) sawClosed = true;
-        else if (sawClosed) blinked = true;
+      const f = await readFace(video, fastOptions());
+      if (f) {
+        ears.push(f.ear);
+        yaws.push(f.yaw);
       }
     }
 
-    if (!blinked) {
-      setMessage("No blink detected. Press Start and try again.");
+    if (ears.length < 4) {
+      setMessage("Face not clear. Improve the light, keep your face in the frame, and try again.");
+      return;
+    }
+
+    const openEar = average(ears);
+    const centerYaw = average(yaws);
+    const closedThreshold = openEar * EYE_CLOSED_FRACTION;
+
+    setMessage("Close your eyes and hold them closed for 2 seconds.");
+    let passed = await checkEyesHeldClosed(video, closedThreshold);
+
+    if (!passed) {
+      setMessage("Now turn your head slowly to the left, then to the right.");
+      passed = await checkHeadTurn(video, centerYaw);
+    }
+
+    if (!passed) {
+      setMessage("We couldn't complete the check. Keep your face well lit and in the frame, then press Start again.");
       return;
     }
 
@@ -169,7 +216,9 @@ export default function VerifyPage() {
 
     let stream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+      });
     } catch {
       setRunning(false);
       setMessage("Camera access was blocked. Allow camera permission and try again.");
@@ -227,7 +276,7 @@ export default function VerifyPage() {
   return (
     <Shell title="Verify it's you">
       <p className="text-sm" style={{ color: "var(--muted)" }}>
-        We compare your live face with your profile photo, then ask you to blink.
+        We compare your live face with your profile photo. You'll hold your eyes closed, or turn your head.
       </p>
 
       <video
