@@ -1,5 +1,6 @@
 import "./globals.css";
 import Nav from "../components/Nav";
+import RomanticBackdrop from "../components/RomanticBackdrop";
 
 export const metadata = {
   title: "Dating App",
@@ -11,6 +12,7 @@ export default function RootLayout({ children }) {
     <html lang="en">
       <body className="antialiased">
         <Nav />
+        <RomanticBackdrop />
         {children}
       </body>
     </html>
