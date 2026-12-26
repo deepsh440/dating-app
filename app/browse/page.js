@@ -180,7 +180,7 @@ export default function BrowsePage() {
   const [cityOnly, setCityOnly] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [message, setMessage] = useState("");
-  const [newMatch, setNewMatch] = useState(null);
+  const [newMatch, setNewMatch] = useState(null); const [myPhotoUrl, setMyPhotoUrl] = useState(null);
 
   useEffect(() => {
     load();
@@ -210,7 +210,7 @@ export default function BrowsePage() {
       return;
     }
 
-    setMyProfile(profile);
+    setMyProfile(profile); setMyPhotoUrl(await getPhotoUrl(profile.photo_path));
     setMyCity((profile.city || "").trim().toLowerCase());
 
     const { data: liked } = await supabase
@@ -470,7 +470,7 @@ export default function BrowsePage() {
 
       <MatchPopup
         match={newMatch}
-        myPhoto={myProfile?.photo_path ? null : null}
+        myPhoto={myPhotoUrl}
         myName={myProfile?.name}
         onSayHello={() => {
           setNewMatch(null);
