@@ -6,9 +6,9 @@ import { useRouter } from "next/navigation";
 import { supabase } from "../lib/supabase";
 
 const STACK = [
-  { src: "/demo/1_demo.jpeg", name: "Ananya", age: 24, x: -70, rot: -6, z: 1 },
-  { src: "/demo/2_Demo.jpeg", name: "Rohan", age: 26, x: 70, rot: 6, z: 1 },
-  { src: "/demo/3_Demo.jpeg", name: "Meera", age: 24, x: 0, rot: 0, z: 2 },
+  { src: "/demo/1_demo.jpeg", name: "Ananya", age: 24, rot: -6, z: 1 },
+  { src: "/demo/2_Demo.jpeg", name: "Rohan", age: 26, rot: 4, z: 2 },
+  { src: "/demo/3_Demo.jpeg", name: "Meera", age: 24, rot: -3, z: 3 },
 ];
 
 const STEPS = [
@@ -60,7 +60,7 @@ export default function Home() {
 
   return (
     <main className="fade-in min-h-screen">
-      <section className="mx-auto grid max-w-6xl items-center gap-10 px-6 py-10 md:grid-cols-2 md:py-16">
+      <section className="mx-auto grid max-w-6xl items-center gap-8 px-6 py-10 md:grid-cols-2 md:gap-10 md:py-16">
         <div className="flex flex-col gap-6 text-center md:text-left">
           <h1 className="text-4xl font-extrabold leading-tight md:text-6xl" style={{ color: "var(--ink)" }}>
             Dating with{" "}
@@ -82,19 +82,21 @@ export default function Home() {
           </div>
         </div>
 
-        <div className="relative mx-auto h-[420px] w-full max-w-[320px]">
-          {STACK.map((c) => (
+        <div className="flex items-center justify-center py-4">
+          {STACK.map((c, i) => (
             <div
               key={c.name}
-              className="photo-card absolute left-1/2 top-2 w-[200px] transition hover:scale-105"
+              className="photo-card w-[36vw] min-w-[120px] max-w-[200px] shrink-0"
               style={{
-                transform: `translateX(-50%) translateX(${c.x}px) rotate(${c.rot}deg)`,
+                transform: `rotate(${c.rot}deg)`,
+                marginLeft: i === 0 ? 0 : "-22px",
                 zIndex: c.z,
+                aspectRatio: "3 / 4",
               }}
             >
-              <img src={c.src} alt={c.name} className="aspect-[3/4] w-full object-cover" />
+              <img src={c.src} alt={c.name} className="h-full w-full object-cover" />
               <div className="photo-caption">
-                <p className="text-lg font-bold">{c.name}, {c.age}</p>
+                <p className="text-base font-bold md:text-lg">{c.name}, {c.age}</p>
               </div>
             </div>
           ))}
