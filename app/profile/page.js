@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
 import { getPhotoUrl } from "../../lib/photos";
 import { GENDERS, LOOKING_FOR, INTENTS, FOOD } from "../../lib/options";
+import PromptsCard from "../../components/PromptsCard";
 
 function labelOf(list, value) {
   return list.find((i) => i.value === value)?.label || value;
@@ -315,6 +316,12 @@ export default function ProfilePage() {
 
             <Link href="/onboarding" className="btn btn-primary">Edit profile</Link>
           </div>
+
+          <PromptsCard
+            userId={user.id}
+            prompts={profile.prompts}
+            onSaved={(list) => setProfile((prev) => ({ ...prev, prompts: list }))}
+          />
 
           <form onSubmit={saveContact} className="card flex flex-col gap-3">
             <p className="text-sm font-bold">Contact to share (optional)</p>
