@@ -6,9 +6,9 @@ import { useRouter } from "next/navigation";
 import { supabase } from "../lib/supabase";
 
 const STACK = [
-  { src: "/demo/1_demo.jpeg", name: "Ananya", age: 24, x: "-18%", rot: "-7deg", z: 1 },
-  { src: "/demo/2_Demo.jpeg", name: "Rohan", age: 26, x: "18%", rot: "7deg", z: 1 },
-  { src: "/demo/3_Demo.jpeg", name: "Meera", age: 24, x: "0%", rot: "0deg", z: 2 },
+  { src: "/demo/1_demo.jpeg", name: "Ananya", age: 24, x: -70, rot: -6, z: 1 },
+  { src: "/demo/2_Demo.jpeg", name: "Rohan", age: 26, x: 70, rot: 6, z: 1 },
+  { src: "/demo/3_Demo.jpeg", name: "Meera", age: 24, x: 0, rot: 0, z: 2 },
 ];
 
 const STEPS = [
@@ -82,18 +82,18 @@ export default function Home() {
           </div>
         </div>
 
-        <div className="relative mx-auto h-[440px] w-full max-w-sm">
+        <div className="relative mx-auto h-[420px] w-full max-w-[320px]">
           {STACK.map((c) => (
             <div
               key={c.name}
-              className="absolute left-1/2 top-0 w-[70%] -translate-x-1/2 overflow-hidden rounded-3xl bg-white shadow-2xl transition hover:scale-105"
+              className="photo-card absolute left-1/2 top-2 w-[200px] transition hover:scale-105"
               style={{
-                transform: `translateX(calc(-50% + ${c.x})) rotate(${c.rot})`,
+                transform: `translateX(-50%) translateX(${c.x}px) rotate(${c.rot}deg)`,
                 zIndex: c.z,
               }}
             >
               <img src={c.src} alt={c.name} className="aspect-[3/4] w-full object-cover" />
-              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-4 text-left text-white">
+              <div className="photo-caption">
                 <p className="text-lg font-bold">{c.name}, {c.age}</p>
               </div>
             </div>
@@ -102,7 +102,7 @@ export default function Home() {
       </section>
 
       <section id="how" className="mx-auto max-w-6xl px-6 py-14">
-        <h2 className="mb-8 text-center text-3xl font-extrabold" style={{ color: "var(--ink)" }}>How it works</h2>
+        <h2 className="section-title">How it works</h2>
         <div className="grid gap-5 md:grid-cols-3">
           {STEPS.map((s, i) => (
             <div key={s.title} className="card flex flex-col gap-3">
@@ -120,7 +120,7 @@ export default function Home() {
       </section>
 
       <section id="features" className="mx-auto max-w-6xl px-6 py-14">
-        <h2 className="mb-8 text-center text-3xl font-extrabold" style={{ color: "var(--ink)" }}>Why this app</h2>
+        <h2 className="section-title">Why this app</h2>
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {FEATURES.map((f) => (
             <div key={f.title} className="card flex flex-col gap-2">
@@ -132,10 +132,7 @@ export default function Home() {
       </section>
 
       <section className="mx-auto max-w-6xl px-6 py-14">
-        <div
-          className="flex flex-col items-center gap-5 rounded-3xl p-10 text-center text-white"
-          style={{ background: "linear-gradient(90deg, var(--brand), var(--accent))" }}
-        >
+        <div className="cta-banner flex flex-col items-center gap-5">
           <h2 className="text-3xl font-extrabold">Ready to meet someone real?</h2>
           {member ? (
             <Link href="/browse" className="btn" style={{ background: "#fff", color: "var(--brand-dark)" }}>
