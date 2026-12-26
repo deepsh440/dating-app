@@ -15,6 +15,7 @@ import {
   INTERESTS,
 } from "../../lib/options";
 import LikeButton from "../../components/LikeButton";
+import CountdownUnlike from "../../components/CountdownUnlike";
 
 const asOptions = (list) => list.map((v) => ({ value: v, label: v }));
 
@@ -124,23 +125,6 @@ function WhyYouMatch({ rows }) {
         </div>
       )}
     </div>
-  );
-}
-
-function UnlikeButton({ onUnlike }) {
-  return (
-    <button
-      type="button"
-      onClick={onUnlike}
-      className="btn btn-ghost w-full gap-2"
-      aria-label="Unlike"
-    >
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M9 14 4 9l5-5" />
-        <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
-      </svg>
-      Unlike
-    </button>
   );
 }
 
@@ -318,9 +302,10 @@ export default function BrowsePage() {
       removeProfile(lastLike.profile.id);
     }
 
-    setLastLike({ profile });
+    const at = Date.now();
+    setLastLike({ profile, at });
 
-    // The card stays visible with an Unlike button for 10 seconds, then leaves.
+    // The card stays visible with a countdown Unlike button, then leaves.
     clearTimeout(undoTimer.current);
     undoTimer.current = setTimeout(() => {
       removeProfile(profile.id);
@@ -522,7 +507,7 @@ export default function BrowsePage() {
                   <WhyYouMatch rows={p.rows} />
 
                   {isJustLiked ? (
-                    <UnlikeButton onUnlike={undoLike} />
+                    <CountdownUnlike onUnlike={undoLike} until={lastLike.at + UNDO_WINDOW_MS} />
                   ) : (
                     <LikeButton onLike={() => handleLike(p)} />
                   )}
