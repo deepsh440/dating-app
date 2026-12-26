@@ -79,35 +79,35 @@ function WhyYouMatch({ rows }) {
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="btn btn-ghost btn-sm w-full"
+        className="btn btn-ghost w-full px-2 py-1 text-xs"
       >
         {open ? "Hide details" : "Why you match"}
       </button>
 
       {open && (
-        <div className="fade-in mt-3 flex flex-col gap-3 text-left">
+        <div className="fade-in mt-2 flex flex-col gap-2 text-left">
           {rows.map((r) => (
             <div key={r.key}>
-              <div className="flex justify-between text-sm font-semibold">
+              <div className="flex justify-between text-xs font-semibold">
                 <span>{r.label}</span>
                 <span style={{ color: r.matched ? "var(--brand-dark)" : "var(--muted)" }}>
                   {Math.round(r.value * 100)}%
                 </span>
               </div>
-              <div className="mt-1 flex flex-wrap gap-2">
+              <div className="mt-1 flex flex-wrap gap-1">
                 {r.shared.length > 0 ? (
                   r.shared.map((item) => (
                     <span
                       key={item}
-                      className="rounded-full px-3 py-1 text-xs font-bold text-white"
+                      className="rounded-full px-2 py-0.5 text-[10px] font-bold text-white"
                       style={{ background: "linear-gradient(90deg, var(--brand), var(--accent))" }}
                     >
                       {item}
                     </span>
                   ))
                 ) : (
-                  <span className="text-xs" style={{ color: "var(--muted)" }}>
-                    Nothing in common here
+                  <span className="text-[10px]" style={{ color: "var(--muted)" }}>
+                    Nothing in common
                   </span>
                 )}
               </div>
@@ -275,11 +275,11 @@ export default function BrowsePage() {
   );
 
   return (
-    <main className="fade-in mx-auto flex min-h-screen w-full max-w-6xl flex-col items-center gap-6 p-6">
-      <h1 className="brand-text text-3xl font-extrabold">Browse profiles</h1>
+    <main className="fade-in mx-auto flex min-h-screen w-full max-w-6xl flex-col items-center gap-4 px-3 py-6">
+      <h1 className="brand-text text-2xl font-extrabold">Browse profiles</h1>
 
       {message && (
-        <p className="rounded-full bg-white px-5 py-2 text-center font-semibold text-rose-600 shadow">
+        <p className="rounded-full bg-white px-4 py-2 text-center text-sm font-semibold text-rose-600 shadow">
           {message}
         </p>
       )}
@@ -360,45 +360,50 @@ export default function BrowsePage() {
       ) : (
         <>
           <p className="text-sm font-semibold" style={{ color: "var(--muted)" }}>
-            Scroll sideways to see more
+            Scroll down to see more
           </p>
 
-          <div className="flex w-full snap-x snap-mandatory gap-6 overflow-x-auto pb-6">
+          <div className="grid w-full grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             {visible.map((p) => (
               <div
                 key={p.id}
-                className="card relative flex w-80 shrink-0 snap-center flex-col items-center gap-4"
+                className="card relative flex flex-col items-center gap-2 p-3"
               >
                 <span
-                  className="absolute right-4 top-4 rounded-full px-3 py-1 text-sm font-bold text-white"
+                  className="absolute right-2 top-2 z-10 rounded-full px-2 py-0.5 text-xs font-bold text-white"
                   style={{ background: "linear-gradient(90deg, var(--brand), var(--accent))" }}
                 >
-                  {p.score}% match
+                  {p.score}%
                 </span>
 
-                {p.photoUrl && (
+                {p.photoUrl ? (
                   <img
                     src={p.photoUrl}
                     alt={p.name}
-                    className="h-72 w-full rounded-2xl object-cover"
+                    className="aspect-[3/4] w-full rounded-xl object-cover"
                   />
+                ) : (
+                  <div
+                    className="flex aspect-[3/4] w-full items-center justify-center rounded-xl text-xs"
+                    style={{ background: "#fff0f5", color: "var(--muted)" }}
+                  >
+                    No photo
+                  </div>
                 )}
 
-                <h2 className="text-2xl font-bold">
+                <h2 className="w-full truncate text-center text-base font-bold">
                   {p.name}, {p.age}
                 </h2>
 
                 {p.city && (
-                  <p className="text-sm" style={{ color: "var(--muted)" }}>{p.city}</p>
-                )}
-
-                {p.bio && (
-                  <p className="text-center" style={{ color: "var(--muted)" }}>{p.bio}</p>
+                  <p className="w-full truncate text-center text-xs" style={{ color: "var(--muted)" }}>
+                    {p.city}
+                  </p>
                 )}
 
                 {p.bothLike.length > 0 && (
-                  <p className="text-center text-sm font-semibold text-pink-600">
-                    You both like: {p.bothLike.slice(0, 3).join(", ")}
+                  <p className="w-full truncate text-center text-xs font-semibold text-pink-600">
+                    You both like: {p.bothLike.slice(0, 2).join(", ")}
                   </p>
                 )}
 
