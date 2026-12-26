@@ -22,6 +22,7 @@ const emptyForm = {
   age: "",
   gender: "",
   city: "",
+  profession: "",
   looking_for: "",
   intent: "",
   singers: [],
@@ -109,6 +110,7 @@ export default function OnboardingPage() {
           age: profile.age ? String(profile.age) : "",
           gender: profile.gender || "",
           city: profile.city || "",
+          profession: profile.profession || "",
           looking_for: profile.looking_for || "",
           intent: profile.intent || "",
           singers: profile.singers || [],
@@ -175,6 +177,7 @@ export default function OnboardingPage() {
       age: Number(form.age),
       gender: form.gender,
       city: form.city.trim(),
+      profession: form.profession.trim() || null,
       looking_for: form.looking_for,
       intent: form.intent,
       singers: form.singers,
@@ -192,7 +195,7 @@ export default function OnboardingPage() {
       setMessage("Error: " + error.message);
       return;
     }
-    router.push(isEditing ? "/profile" : "/start");
+    router.push(isEditing ? "/profile" : "/verify");
   }
 
   if (!loaded) {
@@ -231,7 +234,7 @@ export default function OnboardingPage() {
 
         {step === 1 && (
           <>
-            <h1 className="brand-text text-2xl font-extrabold">About you</h1>
+            <h1 className="section-title">About you</h1>
             <input
               className="field"
               placeholder="Your name"
@@ -253,6 +256,13 @@ export default function OnboardingPage() {
               value={form.city}
               onChange={(e) => update("city", e.target.value)}
             />
+            <input
+              className="field"
+              placeholder="Profession (optional), e.g. Student, Designer"
+              maxLength={60}
+              value={form.profession}
+              onChange={(e) => update("profession", e.target.value)}
+            />
             <p className="font-semibold">I am a</p>
             <div className="flex flex-wrap gap-2">
               {GENDERS.map((g) => (
@@ -270,7 +280,7 @@ export default function OnboardingPage() {
 
         {step === 2 && (
           <>
-            <h1 className="brand-text text-2xl font-extrabold">What you're looking for</h1>
+            <h1 className="section-title">What you're looking for</h1>
             <p className="font-semibold">I'm interested in</p>
             <div className="flex flex-wrap gap-2">
               {LOOKING_FOR.map((l) => (
@@ -300,7 +310,7 @@ export default function OnboardingPage() {
 
         {step === 3 && (
           <>
-            <h1 className="brand-text text-2xl font-extrabold">Your music</h1>
+            <h1 className="section-title">Your music</h1>
             <p className="font-semibold">
               Pick at least 5 singers ({form.singers.length} selected)
             </p>
@@ -332,7 +342,7 @@ export default function OnboardingPage() {
 
         {step === 4 && (
           <>
-            <h1 className="brand-text text-2xl font-extrabold">Movies, languages and food</h1>
+            <h1 className="section-title">Movies, languages and food</h1>
             <p className="font-semibold">Movie genres you like</p>
             <div className="flex flex-wrap gap-2">
               {MOVIE_GENRES.map((m) => (
@@ -374,7 +384,7 @@ export default function OnboardingPage() {
 
         {step === 5 && (
           <>
-            <h1 className="brand-text text-2xl font-extrabold">Your interests</h1>
+            <h1 className="section-title">Your interests</h1>
             <div className="flex flex-wrap gap-2">
               {INTERESTS.map((i) => (
                 <Chip
