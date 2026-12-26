@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { supabase } from "../lib/supabase";
 
 const ITEMS = [
   { label: "Browse", href: "/browse", icon: "M4 6h16M4 12h16M4 18h10" },
@@ -12,10 +14,21 @@ const ITEMS = [
 
 export default function BottomNav() {
   const pathname = usePathname();
+  const [signedIn, setSignedIn] = useState(false);
+
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data }) => setSignedIn(!!data.user));
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      setSignedIn(!!session);
+    });
+    return () => listener.subscription.unsubscribe();
+  }, []);
+
+  if (!signedIn) return null;
 
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-40 flex items-stretch justify-around border-t bg-white/95 shadow-[0_-6px_20px_rgba(168,85,247,0.12)] backdrop-blur md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 flex items-stretch justify-around border-t bg-white/95 shadow-[0_-6px_20px_rgba(168,85,247,0.12)] backdrop-blur"
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
     >
       {ITEMS.map((item) => {

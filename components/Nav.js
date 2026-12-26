@@ -1,17 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 import ChatDrawer from "./ChatDrawer";
 import Logo from "./Logo";
-
-const links = [
-  { label: "Browse", href: "/browse" },
-  { label: "Matches", href: "/matches" },
-  { label: "Profile", href: "/profile" },
-  { label: "Verify", href: "/verify" },
-];
+import Link from "next/link";
 
 export default function Nav() {
   const [signedIn, setSignedIn] = useState(false);
@@ -61,20 +54,11 @@ export default function Nav() {
         <Logo />
 
         {signedIn ? (
-          <section className="flex items-center gap-1">
-            {/* Page links show only on laptops. Phones use the bottom bar. */}
-            <div className="hidden md:flex md:flex-wrap md:items-center md:gap-1">
-              {links.map((l) => (
-                <Link key={l.href} href={l.href} className="nav-link">
-                  {l.label}
-                </Link>
-              ))}
-            </div>
-
+          <div className="flex items-center gap-2">
             <button
               onClick={() => setChatOpen(true)}
               aria-label="Messages"
-              className="relative ml-1 flex h-10 w-10 items-center justify-center rounded-full transition hover:scale-110 hover:bg-pink-50"
+              className="relative flex h-10 w-10 items-center justify-center rounded-full transition hover:scale-110 hover:bg-pink-50"
               style={{ color: "var(--brand-dark)" }}
             >
               <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
@@ -90,19 +74,19 @@ export default function Nav() {
               )}
             </button>
 
-            <button onClick={logout} className="btn btn-ghost btn-sm ml-2">
+            <button onClick={logout} className="btn btn-ghost btn-sm">
               Log out
             </button>
-          </section>
+          </div>
         ) : (
-          <section className="flex items-center gap-2">
+          <div className="flex items-center gap-2">
             <Link href="/login" className="btn btn-ghost btn-sm">
               Log in
             </Link>
             <Link href="/signup" className="btn btn-primary btn-sm">
               Sign up
             </Link>
-          </section>
+          </div>
         )}
       </nav>
 
