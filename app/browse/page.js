@@ -38,6 +38,8 @@ const emptyFilters = {
   interests: [],
 };
 
+const HIGHLIGHT_KEYS = ["singers", "genres", "movie_genres", "interests", "languages"];
+
 // Both people must want the other's gender.
 function isCompatible(me, other) {
   const iWant =
@@ -72,6 +74,15 @@ function matchesFilters(p, filters, cityOnly, myCity) {
   return true;
 }
 
+// The strongest shared items across all categories, most important first.
+function topHighlights(rows, limit = 3) {
+  return rows
+    .filter((r) => HIGHLIGHT_KEYS.includes(r.key) && r.shared.length > 0)
+    .sort((a, b) => b.weight - a.weight)
+    .flatMap((r) => r.shared)
+    .slice(0, limit);
+}
+
 function WhyYouMatch({ rows }) {
   const [open, setOpen] = useState(false);
   return (
@@ -99,8 +110,7 @@ function WhyYouMatch({ rows }) {
                   r.shared.map((item) => (
                     <span
                       key={item}
-                      className="rounded-full px-2 py-0.5 text-[10px] font-bold text-white"
-                      style={{ background: "linear-gradient(90deg, var(--brand), var(--accent))" }}
+                      className="tag text-[10px]"
                     >
                       {item}
                     </span>
@@ -180,8 +190,8 @@ export default function BrowsePage() {
       candidates.map(async (p) => {
         const photoUrl = await getPhotoUrl(p.photo_path);
         const { score, rows } = matchBreakdown(myProfile, p);
-        const bothLike = rows.filter((r) => ["singers", "genres", "movie_genres", "interests", "languages"].includes(r.key) && r.shared
-        return { ...p, photoUrl, score, rows, bothLike };
+        const highlights = topHighlights(rows);
+        return { ...p, photoUrl, score, rows, highlights };
       })
     );
 
@@ -276,7 +286,7 @@ export default function BrowsePage() {
 
   return (
     <main className="fade-in mx-auto flex min-h-screen w-full max-w-6xl flex-col items-center gap-4 px-3 py-6">
-      <h1 className="brand-text text-2xl font-extrabold">Browse profiles</h1>
+      <h1 className="section-title">Browse profiles</h1>
 
       {message && (
         <p className="rounded-full bg-white px-4 py-2 text-center text-sm font-semibold text-rose-600 shadow">
@@ -365,10 +375,7 @@ export default function BrowsePage() {
 
           <div className="grid w-full grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             {visible.map((p) => (
-              <div
-                key={p.id}
-                className="card relative flex flex-col items-center gap-2 p-3"
-              >
+              <div key={p.id} className="card relative flex flex-col items-center gap-2 p-3">
                 <span
                   className="absolute right-2 top-2 z-10 rounded-full px-2 py-0.5 text-xs font-bold text-white"
                   style={{ background: "linear-gradient(90deg, var(--brand), var(--accent))" }}
@@ -401,9 +408,9 @@ export default function BrowsePage() {
                   </p>
                 )}
 
-                {p.bothLike.length > 0 && (
+                {p.highlights.length > 0 && (
                   <p className="w-full truncate text-center text-xs font-semibold text-pink-600">
-                    You both like: {p.bothLike.join(", ")}
+                    You both like: {p.highlights.join(", ")}
                   </p>
                 )}
 
