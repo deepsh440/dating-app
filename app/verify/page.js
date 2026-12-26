@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
 
 function Shell({ title, children }) {
@@ -15,7 +16,7 @@ function Shell({ title, children }) {
   );
 }
 
-// Shrinks a photo to about 1000px and well under Didit's 2 MB limit.
+// Shrinks any photo to about 1000px, so it's always under Didit's size limit.
 async function shrinkImage(file) {
   const img = await createImageBitmap(file);
   const scale = Math.min(1, 1000 / Math.max(img.width, img.height));
@@ -33,15 +34,30 @@ async function authHeader() {
 }
 
 export default function VerifyPage() {
+  const router = useRouter();
   const [status, setStatus] = useState("loading");
-  const [user, setUser] = useState(null);
   const [message, setMessage] = useState("");
   const [link, setLink] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [justVerified, setJustVerified] = useState(false);
 
   useEffect(() => {
     load();
   }, []);
+
+  // While the Didit page is open, check the result every 4 seconds.
+  useEffect(() => {
+    if (!link || status !== "ready") return;
+    const timer = setInterval(checkQuietly, 4000);
+    return () => clearInterval(timer);
+  }, [link, status]);
+
+  // After verification, take the user into the app automatically.
+  useEffect(() => {
+    if (!justVerified) return;
+    const timer = setTimeout(() => router.replace("/browse"), 3000);
+    return () => clearTimeout(timer);
+  }, [justVerified, router]);
 
   async function load() {
     const { data: userData } = await supabase.auth.getUser();
@@ -49,7 +65,6 @@ export default function VerifyPage() {
       setStatus("noUser");
       return;
     }
-    setUser(userData.user);
 
     const { data: p } = await supabase
       .from("profiles")
@@ -72,6 +87,27 @@ export default function VerifyPage() {
     setStatus("ready");
   }
 
+  function markVerified() {
+    setStatus("approved");
+    setJustVerified(true);
+    setMessage("");
+  }
+
+  async function checkQuietly() {
+    const auth = await authHeader();
+    if (!auth) return false;
+    const response = await fetch("/api/verify/status", {
+      method: "POST",
+      headers: { Authorization: auth },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (data.verified) {
+      markVerified();
+      return true;
+    }
+    return false;
+  }
+
   async function uploadPhoto(e) {
     const picked = e.target.files[0];
     if (!picked) return;
@@ -80,7 +116,8 @@ export default function VerifyPage() {
 
     try {
       const small = await shrinkImage(picked);
-      const path = `${user.id}/${Date.now()}.jpg`;
+      const { data: userData } = await supabase.auth.getUser();
+      const path = `${userData.user.id}/${Date.now()}.jpg`;
 
       const { error: upErr } = await supabase.storage
         .from("profile-photos")
@@ -90,7 +127,7 @@ export default function VerifyPage() {
       const { error } = await supabase
         .from("profiles")
         .update({ photo_path: path })
-        .eq("id", user.id);
+        .eq("id", userData.user.id);
       if (error) throw new Error(error.message);
 
       await load();
@@ -123,19 +160,11 @@ export default function VerifyPage() {
   async function checkResult() {
     setBusy(true);
     setMessage("");
-    const auth = await authHeader();
-    const response = await fetch("/api/verify/status", {
-      method: "POST",
-      headers: { Authorization: auth },
-    });
-    const data = await response.json();
+    const found = await checkQuietly();
     setBusy(false);
-
-    if (data.verified) {
-      setStatus("approved");
-      return;
+    if (!found) {
+      setMessage("Not finished yet. Complete the check on the verification page, then press Check my result again.");
     }
-    setMessage(data.message || `Result so far: ${data.status}. Finish the check, then try again.`);
   }
 
   if (status === "loading") {
@@ -164,7 +193,7 @@ export default function VerifyPage() {
     return (
       <Shell title="Add your photo">
         <p className="text-sm" style={{ color: "var(--muted)" }}>
-          Choose a clear photo of your face. This is the photo your verification is compared against.
+          Choose a clear photo of your face. Any size works, because it's shrunk automatically.
         </p>
         <input type="file" accept="image/*" onChange={uploadPhoto} disabled={busy} className="text-sm" />
         {busy && <p className="text-sm">Saving photo...</p>}
@@ -176,7 +205,11 @@ export default function VerifyPage() {
   if (status === "approved") {
     return (
       <Shell title="You're verified ✓">
-        <p>Your profile has a verified badge. You can browse, like, and chat.</p>
+        <p>
+          {justVerified
+            ? "Your profile is verified successfully. Taking you into the app..."
+            : "Your profile has a verified badge. You can browse, like, and chat."}
+        </p>
         <Link href="/browse" className="btn btn-primary">Start browsing</Link>
       </Shell>
     );
@@ -189,7 +222,7 @@ export default function VerifyPage() {
       </div>
 
       <p className="text-sm" style={{ color: "var(--muted)" }}>
-        Press Start. A secure page opens where you take a short selfie. When you finish, come back here and press Check my result.
+        Press Start. A secure page opens for your selfie. Once it's done, this page updates by itself and takes you into the app.
       </p>
 
       <button onClick={startVerification} disabled={busy} className="btn btn-primary">
