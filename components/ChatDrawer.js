@@ -13,13 +13,6 @@ function formatTime(iso) {
     : d.toLocaleDateString([], { day: "numeric", month: "short" });
 }
 
-function friendlyError(message) {
-  if (message && message.includes("no_contact_sharing")) {
-    return "Phone numbers, emails, and links can't be shared in chat.";
-  }
-  return message;
-}
-
 const EMPTY_WITH_LOGIN = "Log in to see your messages and matches.";
 const EMPTY_NO_MATCHES =
   "No matches yet. When you like someone and they like you back, you can chat with them here. Start on Browse.";
@@ -30,6 +23,7 @@ export default function ChatDrawer({ open, onClose, myId, onChange }) {
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState("");
   const [error, setError] = useState("");
+  const [sending, setSending] = useState(false);
   const bottomRef = useRef(null);
 
   useEffect(() => {
@@ -135,17 +129,27 @@ export default function ChatDrawer({ open, onClose, myId, onChange }) {
   async function send(e) {
     e.preventDefault();
     const body = text.trim();
-    if (!body || !active) return;
+    if (!body || !active || sending) return;
 
+    setSending(true);
     setError("");
-    const { error: sendError } = await supabase
-      .from("messages")
-      .insert({ from_id: myId, to_id: active.id, body });
 
-    if (sendError) {
-      setError(friendlyError(sendError.message));
+    const { data, error: rpcError } = await supabase.rpc("send_message", {
+      to_user: active.id,
+      msg: body,
+    });
+
+    setSending(false);
+
+    if (rpcError) {
+      setError(rpcError.message);
       return;
     }
+    if (data && data.ok === false) {
+      setError(data.message);
+      return;
+    }
+
     setText("");
     loadMessages(active.id);
   }
@@ -292,7 +296,9 @@ export default function ChatDrawer({ open, onClose, myId, onChange }) {
                 value={text}
                 onChange={(e) => setText(e.target.value)}
               />
-              <button type="submit" className="btn btn-primary btn-sm">Send</button>
+              <button type="submit" disabled={sending} className="btn btn-primary btn-sm">
+                {sending ? "..." : "Send"}
+              </button>
             </form>
           </>
         )}
