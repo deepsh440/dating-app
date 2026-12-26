@@ -61,17 +61,20 @@ export default function Nav() {
         <Logo />
 
         {signedIn ? (
-          <div className="flex flex-wrap items-center gap-1">
-            {links.map((l) => (
-              <Link key={l.href} href={l.href} className="nav-link">
-                {l.label}
-              </Link>
-            ))}
+          <section className="flex items-center gap-1">
+            {/* Page links show only on laptops. Phones use the bottom bar. */}
+            <div className="hidden md:flex md:flex-wrap md:items-center md:gap-1">
+              {links.map((l) => (
+                <Link key={l.href} href={l.href} className="nav-link">
+                  {l.label}
+                </Link>
+              ))}
+            </div>
 
             <button
               onClick={() => setChatOpen(true)}
               aria-label="Messages"
-              className="relative ml-2 flex h-10 w-10 items-center justify-center rounded-full transition hover:scale-110 hover:bg-pink-50"
+              className="relative ml-1 flex h-10 w-10 items-center justify-center rounded-full transition hover:scale-110 hover:bg-pink-50"
               style={{ color: "var(--brand-dark)" }}
             >
               <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
@@ -90,16 +93,16 @@ export default function Nav() {
             <button onClick={logout} className="btn btn-ghost btn-sm ml-2">
               Log out
             </button>
-          </div>
+          </section>
         ) : (
-          <div className="flex items-center gap-2">
+          <section className="flex items-center gap-2">
             <Link href="/login" className="btn btn-ghost btn-sm">
               Log in
             </Link>
             <Link href="/signup" className="btn btn-primary btn-sm">
               Sign up
             </Link>
-          </div>
+          </section>
         )}
       </nav>
 

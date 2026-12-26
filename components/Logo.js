@@ -2,7 +2,10 @@ import Link from "next/link";
 
 export default function Logo({ className = "" }) {
   return (
-    <Link href="/" className={`inline-flex items-center text-2xl font-extrabold tracking-tight ${className}`}>
+    <Link
+      href="/"
+      className={`inline-flex items-center font-extrabold tracking-tight text-3xl md:text-2xl ${className}`}
+    >
       <span className="brand-text">Dating</span>
       <span className="ml-1 inline-flex items-center">
         <svg viewBox="0 0 24 22" width="1.15em" height="1.05em" aria-hidden="true">
