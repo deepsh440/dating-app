@@ -24,14 +24,14 @@ export default function LoginPage() {
     if (error) {
       setMessage("Error: " + error.message);
     } else {
-      router.push("/start");
+      router.push("/browse");
     }
   }
 
   return (
-    <main className="fade-in mx-auto flex min-h-screen max-w-md flex-col items-center justify-center p-6">
+    <main className="fade-in mx-auto flex min-h-screen w-full max-w-md flex-col items-center justify-center p-6">
       <div className="card flex w-full flex-col gap-5">
-        <h1 className="brand-text text-center text-3xl font-extrabold">Welcome back</h1>
+        <h1 className="section-title">Welcome back</h1>
         <p className="text-center text-sm" style={{ color: "var(--muted)" }}>
           Log in to see your matches and messages.
         </p>
@@ -58,9 +58,11 @@ export default function LoginPage() {
           </button>
         </form>
 
-        {message && (
-          <p className="text-center text-sm text-rose-600">{message}</p>
-        )}
+        <Link href="/forgot-password" className="text-center text-sm underline" style={{ color: "var(--muted)" }}>
+          Forgot password?
+        </Link>
+
+        {message && <p className="text-center text-sm text-rose-600">{message}</p>}
 
         <p className="text-center text-sm" style={{ color: "var(--muted)" }}>
           New here?{" "}
