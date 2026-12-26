@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 const SHOW_ON = ["/browse", "/matches"];
-const PETAL_COUNT = 14;
+const PETAL_COUNT = 18;
 
 function HugArt() {
   return (
@@ -49,7 +49,7 @@ export default function RomanticBackdrop() {
         left: Math.random() * 100,
         delay: Math.random() * 12,
         duration: 10 + Math.random() * 8,
-        size: 12 + Math.random() * 10,
+        size: 14 + Math.random() * 12,
         drift: Math.random() * 60 - 30,
       }))
     );
@@ -66,11 +66,11 @@ export default function RomanticBackdrop() {
         }
       `}</style>
 
-      <div className="absolute left-2 top-24 hidden h-[55vh] w-[18vw] min-w-[160px] max-w-[260px] opacity-[0.14] md:block lg:left-6">
+      <div className="absolute left-2 top-28 hidden h-[60vh] w-[20vw] min-w-[180px] max-w-[280px] opacity-[0.3] md:block lg:left-6">
         <HugArt />
       </div>
 
-      <div className="absolute right-2 top-24 hidden h-[55vh] w-[18vw] min-w-[160px] max-w-[260px] opacity-[0.14] md:block lg:right-6">
+      <div className="absolute right-2 top-28 hidden h-[60vh] w-[20vw] min-w-[180px] max-w-[280px] opacity-[0.3] md:block lg:right-6">
         <ProposalArt />
       </div>
 
@@ -83,7 +83,7 @@ export default function RomanticBackdrop() {
             left: `${p.left}%`,
             width: p.size,
             height: p.size,
-            opacity: 0.3,
+            opacity: 0.6,
             fill: "#ff8fab",
             animation: `petalFall ${p.duration}s linear ${p.delay}s infinite`,
             "--drift": `${p.drift}px`,
