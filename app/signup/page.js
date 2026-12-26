@@ -28,6 +28,7 @@ export default function SignupPage() {
       email,
       password,
       options: {
+        emailRedirectTo: `${window.location.origin}/start`,
         data: {
           consent_at: new Date().toISOString(),
           consent_version: "v1",
@@ -47,15 +48,13 @@ export default function SignupPage() {
       return;
     }
 
-    setMessage(
-      "Check your email and click the confirmation link. After that, you'll complete your profile and blink verification before you can explore."
-    );
+    setMessage("Check your email and click the confirmation link. You'll then be guided to complete your profile.");
   }
 
   return (
-    <main className="fade-in mx-auto flex min-h-screen max-w-md flex-col items-center justify-center p-6">
+    <main className="fade-in mx-auto flex min-h-screen w-full max-w-md flex-col items-center justify-center p-6">
       <div className="card flex w-full flex-col gap-5">
-        <h1 className="brand-text text-center text-3xl font-extrabold">Create your account</h1>
+        <h1 className="section-title">Create your account</h1>
 
         <form onSubmit={handleSignup} className="flex flex-col gap-4">
           <input
@@ -84,8 +83,11 @@ export default function SignupPage() {
               className="mt-1 h-4 w-4"
             />
             <span>
-              I'm 18 or older. I agree to the terms. I understand my profile photo and selfie check
-              are used to keep profiles real, and my messages are used to run chat and keep the app safe.
+              I'm 18 or older and I agree to the{" "}
+              <Link href="/terms" target="_blank" className="underline">
+                terms and privacy notice
+              </Link>
+              . I understand my profile photo and selfie check are used to keep profiles real, and my messages are used to run chat and keep the app safe.
             </span>
           </label>
 
