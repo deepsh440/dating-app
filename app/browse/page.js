@@ -185,6 +185,9 @@ export default function BrowsePage() {
   const [myCity, setMyCity] = useState("");
   const [filters, setFilters] = useState(emptyFilters);
   const [cityOnly, setCityOnly] = useState(false);
+  const [ageMin, setAgeMin] = useState("");
+  const [ageMax, setAgeMax] = useState("");
+  const [professionQuery, setProfessionQuery] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [newMatch, setNewMatch] = useState(null);
@@ -267,6 +270,9 @@ export default function BrowsePage() {
   function clearFilters() {
     setFilters(emptyFilters);
     setCityOnly(false);
+    setAgeMin("");
+    setAgeMax("");
+    setProfessionQuery("");
   }
 
   function removeProfile(id) {
@@ -366,11 +372,23 @@ export default function BrowsePage() {
 
   const activeCount =
     Object.values(filters).reduce((sum, list) => sum + list.length, 0) +
-    (cityOnly ? 1 : 0);
+    (cityOnly ? 1 : 0) +
+    (ageMin ? 1 : 0) +
+    (ageMax ? 1 : 0) +
+    (professionQuery.trim() ? 1 : 0);
 
-  const visible = allProfiles.filter((p) =>
-    matchesFilters(p, filters, cityOnly, myCity)
-  );
+  const visible = allProfiles.filter((p) => {
+    if (!matchesFilters(p, filters, cityOnly, myCity)) return false;
+    if (ageMin && p.age < Number(ageMin)) return false;
+    if (ageMax && p.age > Number(ageMax)) return false;
+    if (
+      professionQuery.trim() &&
+      !(p.profession || "").toLowerCase().includes(professionQuery.trim().toLowerCase())
+    ) {
+      return false;
+    }
+    return true;
+  });
 
   return (
     <main className="fade-in mx-auto flex min-h-screen w-full max-w-6xl flex-col items-center gap-4 px-3 py-6">
@@ -409,6 +427,41 @@ export default function BrowsePage() {
 
         {filtersOpen && (
           <div className="card fade-in flex flex-col gap-5 text-left">
+            <div>
+              <p className="mb-2 text-sm font-bold">Age</p>
+              <div className="flex items-center gap-2">
+                <input
+                  className="field"
+                  type="number"
+                  min={18}
+                  max={99}
+                  placeholder="From"
+                  value={ageMin}
+                  onChange={(e) => setAgeMin(e.target.value)}
+                />
+                <span style={{ color: "var(--muted)" }}>to</span>
+                <input
+                  className="field"
+                  type="number"
+                  min={18}
+                  max={99}
+                  placeholder="To"
+                  value={ageMax}
+                  onChange={(e) => setAgeMax(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div>
+              <p className="mb-2 text-sm font-bold">Profession</p>
+              <input
+                className="field"
+                placeholder="e.g. Designer, Student"
+                value={professionQuery}
+                onChange={(e) => setProfessionQuery(e.target.value)}
+              />
+            </div>
+
             <div>
               <p className="mb-2 text-sm font-bold">Location</p>
               <div className="flex flex-wrap gap-2">
