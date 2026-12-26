@@ -39,6 +39,13 @@ const emptyFilters = {
   interests: [],
 };
 
+const emptyDraft = {
+  filters: emptyFilters,
+  cityOnly: false,
+  ageMin: "",
+  ageMax: "",
+};
+
 const HIGHLIGHT_KEYS = ["singers", "genres", "movie_genres", "interests", "languages"];
 const UNDO_WINDOW_MS = 10000;
 
@@ -183,11 +190,13 @@ export default function BrowsePage() {
   const [myProfile, setMyProfile] = useState(null);
   const [myPhotoUrl, setMyPhotoUrl] = useState(null);
   const [myCity, setMyCity] = useState("");
-  const [filters, setFilters] = useState(emptyFilters);
-  const [cityOnly, setCityOnly] = useState(false);
-  const [ageMin, setAgeMin] = useState("");
-  const [ageMax, setAgeMax] = useState("");
-  const [professionQuery, setProfessionQuery] = useState("");
+
+  // Applied filters: these decide which cards are shown.
+  const [applied, setApplied] = useState(emptyDraft);
+
+  // Draft filters: what the user is choosing in the panel. Nothing changes until Apply.
+  const [draft, setDraft] = useState(emptyDraft);
+
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [newMatch, setNewMatch] = useState(null);
@@ -258,21 +267,37 @@ export default function BrowsePage() {
     setStatus("ready");
   }
 
-  function toggleOption(key, value) {
-    setFilters((prev) => ({
-      ...prev,
-      [key]: prev[key].includes(value)
-        ? prev[key].filter((v) => v !== value)
-        : [...prev[key], value],
-    }));
+  // Opening the panel starts from whatever is currently applied.
+  function toggleFilters() {
+    if (!filtersOpen) {
+      setDraft(applied);
+    }
+    setFiltersOpen((o) => !o);
   }
 
-  function clearFilters() {
-    setFilters(emptyFilters);
-    setCityOnly(false);
-    setAgeMin("");
-    setAgeMax("");
-    setProfessionQuery("");
+  function toggleDraftOption(key, value) {
+    setDraft((prev) => {
+      const list = prev.filters[key];
+      return {
+        ...prev,
+        filters: {
+          ...prev.filters,
+          [key]: list.includes(value)
+            ? list.filter((v) => v !== value)
+            : [...list, value],
+        },
+      };
+    });
+  }
+
+  function applyFilters() {
+    setApplied(draft);
+    setFiltersOpen(false);
+  }
+
+  function clearAllFilters() {
+    setDraft(emptyDraft);
+    setApplied(emptyDraft);
   }
 
   function removeProfile(id) {
@@ -370,25 +395,26 @@ export default function BrowsePage() {
     );
   }
 
+  // Counts only the applied filters, so the badge matches what the cards show.
   const activeCount =
-    Object.values(filters).reduce((sum, list) => sum + list.length, 0) +
-    (cityOnly ? 1 : 0) +
-    (ageMin ? 1 : 0) +
-    (ageMax ? 1 : 0) +
-    (professionQuery.trim() ? 1 : 0);
+    Object.values(applied.filters).reduce((sum, list) => sum + list.length, 0) +
+    (applied.cityOnly ? 1 : 0) +
+    (applied.ageMin ? 1 : 0) +
+    (applied.ageMax ? 1 : 0);
 
   const visible = allProfiles.filter((p) => {
-    if (!matchesFilters(p, filters, cityOnly, myCity)) return false;
-    if (ageMin && p.age < Number(ageMin)) return false;
-    if (ageMax && p.age > Number(ageMax)) return false;
-    if (
-      professionQuery.trim() &&
-      !(p.profession || "").toLowerCase().includes(professionQuery.trim().toLowerCase())
-    ) {
-      return false;
-    }
+    if (!matchesFilters(p, applied.filters, applied.cityOnly, myCity)) return false;
+    if (applied.ageMin && p.age < Number(applied.ageMin)) return false;
+    if (applied.ageMax && p.age > Number(applied.ageMax)) return false;
     return true;
   });
+
+  // The draft count shows how many filters are chosen but not yet applied.
+  const draftCount =
+    Object.values(draft.filters).reduce((sum, list) => sum + list.length, 0) +
+    (draft.cityOnly ? 1 : 0) +
+    (draft.ageMin ? 1 : 0) +
+    (draft.ageMax ? 1 : 0);
 
   return (
     <main className="fade-in mx-auto flex min-h-screen w-full max-w-6xl flex-col items-center gap-4 px-3 py-6">
@@ -401,14 +427,14 @@ export default function BrowsePage() {
       )}
 
       <div className="flex w-full max-w-3xl flex-col gap-3">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setFiltersOpen((o) => !o)}
+            onClick={toggleFilters}
             className="btn btn-ghost btn-sm"
           >
             {filtersOpen ? "Hide filters" : "Show filters"}
-            {activeCount > 0 && (
+            {!filtersOpen && activeCount > 0 && (
               <span
                 className="ml-2 rounded-full px-2 py-0.5 text-xs font-bold text-white"
                 style={{ background: "linear-gradient(90deg, var(--brand), var(--accent))" }}
@@ -418,8 +444,8 @@ export default function BrowsePage() {
             )}
           </button>
 
-          {activeCount > 0 && (
-            <button type="button" onClick={clearFilters} className="btn btn-ghost btn-sm">
+          {(activeCount > 0 || draftCount > 0) && (
+            <button type="button" onClick={clearAllFilters} className="btn btn-ghost btn-sm">
               Clear all
             </button>
           )}
@@ -436,8 +462,8 @@ export default function BrowsePage() {
                   min={18}
                   max={99}
                   placeholder="From"
-                  value={ageMin}
-                  onChange={(e) => setAgeMin(e.target.value)}
+                  value={draft.ageMin}
+                  onChange={(e) => setDraft((d) => ({ ...d, ageMin: e.target.value }))}
                 />
                 <span style={{ color: "var(--muted)" }}>to</span>
                 <input
@@ -446,26 +472,19 @@ export default function BrowsePage() {
                   min={18}
                   max={99}
                   placeholder="To"
-                  value={ageMax}
-                  onChange={(e) => setAgeMax(e.target.value)}
+                  value={draft.ageMax}
+                  onChange={(e) => setDraft((d) => ({ ...d, ageMax: e.target.value }))}
                 />
               </div>
             </div>
 
             <div>
-              <p className="mb-2 text-sm font-bold">Profession</p>
-              <input
-                className="field"
-                placeholder="e.g. Designer, Student"
-                value={professionQuery}
-                onChange={(e) => setProfessionQuery(e.target.value)}
-              />
-            </div>
-
-            <div>
               <p className="mb-2 text-sm font-bold">Location</p>
               <div className="flex flex-wrap gap-2">
-                <Chip selected={cityOnly} onClick={() => setCityOnly((c) => !c)}>
+                <Chip
+                  selected={draft.cityOnly}
+                  onClick={() => setDraft((d) => ({ ...d, cityOnly: !d.cityOnly }))}
+                >
                   Only my city
                 </Chip>
               </div>
@@ -475,9 +494,9 @@ export default function BrowsePage() {
               <div key={section.key}>
                 <p className="mb-2 text-sm font-bold">
                   {section.label}
-                  {filters[section.key].length > 0 && (
+                  {draft.filters[section.key].length > 0 && (
                     <span className="ml-2 font-normal" style={{ color: "var(--muted)" }}>
-                      ({filters[section.key].length} selected)
+                      ({draft.filters[section.key].length} selected)
                     </span>
                   )}
                 </p>
@@ -485,8 +504,8 @@ export default function BrowsePage() {
                   {section.options.map((opt) => (
                     <Chip
                       key={opt.value}
-                      selected={filters[section.key].includes(opt.value)}
-                      onClick={() => toggleOption(section.key, opt.value)}
+                      selected={draft.filters[section.key].includes(opt.value)}
+                      onClick={() => toggleDraftOption(section.key, opt.value)}
                     >
                       {opt.label}
                     </Chip>
@@ -494,6 +513,10 @@ export default function BrowsePage() {
                 </div>
               </div>
             ))}
+
+            <button type="button" onClick={applyFilters} className="btn btn-primary w-full">
+              Apply filters
+            </button>
           </div>
         )}
 
@@ -517,7 +540,9 @@ export default function BrowsePage() {
           <div className="grid w-full grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             {visible.map((p) => {
               const isJustLiked = lastLike && lastLike.profile.id === p.id;
-              const firstPrompt = Array.isArray(p.prompts) ? p.prompts.find((x) => x && x.prompt && x.answer) : null;
+              const firstPrompt = Array.isArray(p.prompts)
+                ? p.prompts.find((x) => x && x.prompt && x.answer)
+                : null;
               return (
                 <div key={p.id} className="card relative flex flex-col items-center gap-2 p-3">
                   <span
