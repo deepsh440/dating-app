@@ -4,17 +4,14 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
 import { getPhotoUrl } from "../../lib/photos";
-
-// Opens the chat panel for one person, optionally with text already typed in.
-function openChat(detail) {
-  window.dispatchEvent(
-    new CustomEvent("open-chat", { detail: { ...detail, nonce: Date.now() } })
-  );
-}
+import ChatDrawer from "../../components/ChatDrawer";
 
 export default function MatchesPage() {
   const [status, setStatus] = useState("loading");
+  const [me, setMe] = useState(null);
   const [matches, setMatches] = useState([]);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatInitial, setChatInitial] = useState(null);
 
   useEffect(() => {
     load();
@@ -26,11 +23,12 @@ export default function MatchesPage() {
       setStatus("noUser");
       return;
     }
-    const me = userData.user.id;
+    const myId = userData.user.id;
+    setMe(myId);
 
     const { data: likes } = await supabase.from("likes").select("from_id, to_id");
-    const iLiked = new Set((likes || []).filter((l) => l.from_id === me).map((l) => l.to_id));
-    const likedMe = new Set((likes || []).filter((l) => l.to_id === me).map((l) => l.from_id));
+    const iLiked = new Set((likes || []).filter((l) => l.from_id === myId).map((l) => l.to_id));
+    const likedMe = new Set((likes || []).filter((l) => l.to_id === myId).map((l) => l.from_id));
     const matchIds = [...iLiked].filter((id) => likedMe.has(id));
 
     if (matchIds.length === 0) {
@@ -55,17 +53,16 @@ export default function MatchesPage() {
     setStatus("ready");
   }
 
-  function replyTo(m, prompt) {
-    openChat({
+  // Opens the chat on this page, with the person selected and optional text typed in.
+  function openChat(m, prefill) {
+    setChatInitial({
       id: m.id,
       name: m.name,
       photoUrl: m.photoUrl,
-      prefill: `Re: "${prompt.answer}" `,
+      prefill,
+      nonce: Date.now(),
     });
-  }
-
-  function messageOnly(m) {
-    openChat({ id: m.id, name: m.name, photoUrl: m.photoUrl, prefill: "" });
+    setChatOpen(true);
   }
 
   if (status === "loading") {
@@ -141,7 +138,7 @@ export default function MatchesPage() {
                     </p>
                     <button
                       type="button"
-                      onClick={() => replyTo(m, firstPrompt)}
+                      onClick={() => openChat(m, `Re: "${firstPrompt.answer}" `)}
                       className="btn btn-ghost btn-sm mt-2 w-full"
                     >
                       Reply to this
@@ -151,7 +148,7 @@ export default function MatchesPage() {
 
                 <button
                   type="button"
-                  onClick={() => messageOnly(m)}
+                  onClick={() => openChat(m, "")}
                   className="btn btn-primary btn-sm w-full"
                 >
                   Message
@@ -160,6 +157,16 @@ export default function MatchesPage() {
             );
           })}
         </div>
+      )}
+
+      {me && (
+        <ChatDrawer
+          open={chatOpen}
+          onClose={() => setChatOpen(false)}
+          myId={me}
+          onChange={() => {}}
+          initial={chatInitial}
+        />
       )}
     </main>
   );
