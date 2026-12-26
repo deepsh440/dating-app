@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
 import { matchBreakdown } from "../../lib/match";
@@ -39,6 +39,7 @@ const emptyFilters = {
 };
 
 const HIGHLIGHT_KEYS = ["singers", "genres", "movie_genres", "interests", "languages"];
+const UNDO_WINDOW_MS = 10000;
 
 // Both people must want the other's gender.
 function isCompatible(me, other) {
@@ -126,6 +127,23 @@ function WhyYouMatch({ rows }) {
   );
 }
 
+function UnlikeButton({ onUnlike }) {
+  return (
+    <button
+      type="button"
+      onClick={onUnlike}
+      className="btn btn-ghost w-full gap-2"
+      aria-label="Unlike"
+    >
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M9 14 4 9l5-5" />
+        <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+      </svg>
+      Unlike
+    </button>
+  );
+}
+
 function MatchPopup({ match, myPhoto, myName, onSayHello, onClose }) {
   if (!match) return null;
   return (
@@ -187,9 +205,11 @@ export default function BrowsePage() {
   const [message, setMessage] = useState("");
   const [newMatch, setNewMatch] = useState(null);
   const [lastLike, setLastLike] = useState(null);
+  const undoTimer = useRef(null);
 
   useEffect(() => {
     load();
+    return () => clearTimeout(undoTimer.current);
   }, []);
 
   async function load() {
@@ -265,6 +285,10 @@ export default function BrowsePage() {
     setCityOnly(false);
   }
 
+  function removeProfile(id) {
+    setAllProfiles((prev) => prev.filter((p) => p.id !== id));
+  }
+
   async function handleLike(profile) {
     setMessage("");
 
@@ -288,8 +312,20 @@ export default function BrowsePage() {
       .eq("to_id", user.id)
       .maybeSingle();
 
-    setAllProfiles((prev) => prev.filter((p) => p.id !== profile.id));
-    setLastLike({ profile, at: Date.now() });
+    // A previous like is now final, so its card leaves the list.
+    if (lastLike) {
+      clearTimeout(undoTimer.current);
+      removeProfile(lastLike.profile.id);
+    }
+
+    setLastLike({ profile });
+
+    // The card stays visible with an Unlike button for 10 seconds, then leaves.
+    clearTimeout(undoTimer.current);
+    undoTimer.current = setTimeout(() => {
+      removeProfile(profile.id);
+      setLastLike(null);
+    }, UNDO_WINDOW_MS);
 
     if (theyLikedMe) {
       setNewMatch(profile);
@@ -300,14 +336,16 @@ export default function BrowsePage() {
 
   async function undoLike() {
     if (!lastLike || !user) return;
+    clearTimeout(undoTimer.current);
+
     await supabase
       .from("likes")
       .delete()
       .eq("from_id", user.id)
       .eq("to_id", lastLike.profile.id);
-    setAllProfiles((prev) => [lastLike.profile, ...prev]);
+
     setLastLike(null);
-    setMessage("Like undone.");
+    setMessage(`Unliked ${lastLike.profile.name}.`);
   }
 
   if (status === "loading") {
@@ -349,17 +387,9 @@ export default function BrowsePage() {
     matchesFilters(p, filters, cityOnly, myCity)
   );
 
-  const canUndo = lastLike && Date.now() - lastLike.at < 10000;
-
   return (
     <main className="fade-in mx-auto flex min-h-screen w-full max-w-6xl flex-col items-center gap-4 px-3 py-6">
       <h1 className="section-title">Browse profiles</h1>
-
-      {canUndo && (
-        <button type="button" onClick={undoLike} className="btn btn-ghost btn-sm">
-          Undo last like
-        </button>
-      )}
 
       {message && (
         <p className="rounded-full bg-white px-4 py-2 text-center text-sm font-semibold text-rose-600 shadow">
@@ -447,51 +477,58 @@ export default function BrowsePage() {
           </p>
 
           <div className="grid w-full grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            {visible.map((p) => (
-              <div key={p.id} className="card relative flex flex-col items-center gap-2 p-3">
-                <span
-                  className="absolute right-2 top-2 z-10 rounded-full px-2 py-0.5 text-xs font-bold text-white"
-                  style={{ background: "linear-gradient(90deg, var(--brand), var(--accent))" }}
-                >
-                  {p.score}%
-                </span>
-
-                {p.photoUrl ? (
-                  <img
-                    src={p.photoUrl}
-                    alt={p.name}
-                    className="aspect-[3/4] w-full rounded-xl object-cover"
-                  />
-                ) : (
-                  <div
-                    className="flex aspect-[3/4] w-full items-center justify-center rounded-xl text-xs"
-                    style={{ background: "#fff0f5", color: "var(--muted)" }}
+            {visible.map((p) => {
+              const isJustLiked = lastLike && lastLike.profile.id === p.id;
+              return (
+                <div key={p.id} className="card relative flex flex-col items-center gap-2 p-3">
+                  <span
+                    className="absolute right-2 top-2 z-10 rounded-full px-2 py-0.5 text-xs font-bold text-white"
+                    style={{ background: "linear-gradient(90deg, var(--brand), var(--accent))" }}
                   >
-                    No photo
-                  </div>
-                )}
+                    {p.score}%
+                  </span>
 
-                <h2 className="w-full truncate text-center text-base font-bold">
-                  {p.name}, {p.age}
-                </h2>
+                  {p.photoUrl ? (
+                    <img
+                      src={p.photoUrl}
+                      alt={p.name}
+                      className="aspect-[3/4] w-full rounded-xl object-cover"
+                    />
+                  ) : (
+                    <div
+                      className="flex aspect-[3/4] w-full items-center justify-center rounded-xl text-xs"
+                      style={{ background: "#fff0f5", color: "var(--muted)" }}
+                    >
+                      No photo
+                    </div>
+                  )}
 
-                {p.city && (
-                  <p className="w-full truncate text-center text-xs" style={{ color: "var(--muted)" }}>
-                    {p.city}
-                  </p>
-                )}
+                  <h2 className="w-full truncate text-center text-base font-bold">
+                    {p.name}, {p.age}
+                  </h2>
 
-                {p.highlights.length > 0 && (
-                  <p className="w-full truncate text-center text-xs font-semibold text-pink-600">
-                    You both like: {p.highlights.join(", ")}
-                  </p>
-                )}
+                  {p.city && (
+                    <p className="w-full truncate text-center text-xs" style={{ color: "var(--muted)" }}>
+                      {p.city}
+                    </p>
+                  )}
 
-                <WhyYouMatch rows={p.rows} />
+                  {p.highlights.length > 0 && (
+                    <p className="w-full truncate text-center text-xs font-semibold text-pink-600">
+                      You both like: {p.highlights.join(", ")}
+                    </p>
+                  )}
 
-                <LikeButton onLike={() => handleLike(p)} />
-              </div>
-            ))}
+                  <WhyYouMatch rows={p.rows} />
+
+                  {isJustLiked ? (
+                    <UnlikeButton onUnlike={undoLike} />
+                  ) : (
+                    <LikeButton onLike={() => handleLike(p)} />
+                  )}
+                </div>
+              );
+            })}
           </div>
         </>
       )}
