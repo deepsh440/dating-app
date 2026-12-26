@@ -108,10 +108,7 @@ function WhyYouMatch({ rows }) {
               <div className="mt-1 flex flex-wrap gap-1">
                 {r.shared.length > 0 ? (
                   r.shared.map((item) => (
-                    <span
-                      key={item}
-                      className="tag text-[10px]"
-                    >
+                    <span key={item} className="tag text-[10px]">
                       {item}
                     </span>
                   ))
@@ -129,15 +126,61 @@ function WhyYouMatch({ rows }) {
   );
 }
 
+function MatchPopup({ match, myPhoto, myName, onSayHello, onClose }) {
+  if (!match) return null;
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-6" onClick={onClose}>
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="fade-in flex w-full max-w-sm flex-col items-center gap-5 rounded-3xl bg-white p-6 text-center shadow-2xl"
+      >
+        <p className="brand-text text-3xl font-extrabold">It's a match!</p>
+        <p style={{ color: "var(--muted)" }}>
+          You and {match.name} both liked each other.
+        </p>
+
+        <div className="flex items-center justify-center gap-4">
+          <img
+            src={myPhoto || "/demo/1_demo.jpeg"}
+            alt={myName}
+            className="h-28 w-28 rounded-full object-cover shadow-lg"
+          />
+          <span className="text-3xl" aria-hidden="true">♥</span>
+          {match.photoUrl ? (
+            <img
+              src={match.photoUrl}
+              alt={match.name}
+              className="h-28 w-28 rounded-full object-cover shadow-lg"
+            />
+          ) : (
+            <div className="h-28 w-28 rounded-full bg-pink-100" />
+          )}
+        </div>
+
+        <div className="flex w-full flex-col gap-2">
+          <button onClick={onSayHello} className="btn btn-primary">
+            Say hello
+          </button>
+          <button onClick={onClose} className="btn btn-ghost">
+            Keep browsing
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function BrowsePage() {
   const [user, setUser] = useState(null);
   const [status, setStatus] = useState("loading");
   const [allProfiles, setAllProfiles] = useState([]);
+  const [myProfile, setMyProfile] = useState(null);
   const [myCity, setMyCity] = useState("");
   const [filters, setFilters] = useState(emptyFilters);
   const [cityOnly, setCityOnly] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [message, setMessage] = useState("");
+  const [newMatch, setNewMatch] = useState(null);
 
   useEffect(() => {
     load();
@@ -152,22 +195,23 @@ export default function BrowsePage() {
     const me = userData.user;
     setUser(me);
 
-    const { data: myProfile } = await supabase
+    const { data: profile } = await supabase
       .from("profiles")
       .select("*")
       .eq("id", me.id)
       .maybeSingle();
 
-    if (!myProfile || !myProfile.verified) {
+    if (!profile || !profile.verified) {
       setStatus("notVerified");
       return;
     }
-    if (!myProfile.gender || !myProfile.looking_for) {
+    if (!profile.gender || !profile.looking_for) {
       setStatus("needsOnboarding");
       return;
     }
 
-    setMyCity((myProfile.city || "").trim().toLowerCase());
+    setMyProfile(profile);
+    setMyCity((profile.city || "").trim().toLowerCase());
 
     const { data: liked } = await supabase
       .from("likes")
@@ -184,12 +228,12 @@ export default function BrowsePage() {
     const candidates = (others || [])
       .filter((p) => !likedIds.includes(p.id))
       .filter((p) => p.gender && p.looking_for)
-      .filter((p) => isCompatible(myProfile, p));
+      .filter((p) => isCompatible(profile, p));
 
     const withExtras = await Promise.all(
       candidates.map(async (p) => {
         const photoUrl = await getPhotoUrl(p.photo_path);
-        const { score, rows } = matchBreakdown(myProfile, p);
+        const { score, rows } = matchBreakdown(profile, p);
         const highlights = topHighlights(rows);
         return { ...p, photoUrl, score, rows, highlights };
       })
@@ -238,11 +282,12 @@ export default function BrowsePage() {
       .maybeSingle();
 
     setAllProfiles((prev) => prev.filter((p) => p.id !== profile.id));
-    setMessage(
-      theyLikedMe
-        ? `It's a match with ${profile.name}!`
-        : `You liked ${profile.name}.`
-    );
+
+    if (theyLikedMe) {
+      setNewMatch(profile);
+    } else {
+      setMessage(`You liked ${profile.name}.`);
+    }
   }
 
   if (status === "loading") {
@@ -422,6 +467,20 @@ export default function BrowsePage() {
           </div>
         </>
       )}
+
+      <MatchPopup
+        match={newMatch}
+        myPhoto={myProfile?.photo_path ? null : null}
+        myName={myProfile?.name}
+        onSayHello={() => {
+          setNewMatch(null);
+          window.location.href = "/matches";
+        }}
+        onClose={() => {
+          setMessage(`It's a match with ${newMatch?.name}!`);
+          setNewMatch(null);
+        }}
+      />
     </main>
   );
 }
