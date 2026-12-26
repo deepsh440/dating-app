@@ -45,14 +45,20 @@ export default function VerifyPage() {
     load();
   }, []);
 
-  // While the Didit page is open, check the result every 4 seconds.
+  // When the page is ready, check the result straight away, because
+  // Didit sends the user back here after the selfie check.
   useEffect(() => {
-    if (!link || status !== "ready") return;
+    if (status === "ready") checkQuietly();
+  }, [status]);
+
+  // While the page is open, keep checking every 4 seconds.
+  useEffect(() => {
+    if (status !== "ready") return;
     const timer = setInterval(checkQuietly, 4000);
     return () => clearInterval(timer);
-  }, [link, status]);
+  }, [status]);
 
-  // After verification, take the user into the app automatically.
+  // After verification, take the user into the app.
   useEffect(() => {
     if (!justVerified) return;
     const timer = setTimeout(() => router.replace("/browse"), 3000);
@@ -154,7 +160,7 @@ export default function VerifyPage() {
       return;
     }
     setLink(data.url);
-    window.open(data.url, "_blank");
+    window.location.href = data.url;
   }
 
   async function checkResult() {
@@ -163,7 +169,7 @@ export default function VerifyPage() {
     const found = await checkQuietly();
     setBusy(false);
     if (!found) {
-      setMessage("Not finished yet. Complete the check on the verification page, then press Check my result again.");
+      setMessage("Not finished yet. Complete the check, then press Check my result again.");
     }
   }
 
@@ -222,7 +228,7 @@ export default function VerifyPage() {
       </div>
 
       <p className="text-sm" style={{ color: "var(--muted)" }}>
-        Press Start. A secure page opens for your selfie. Once it's done, this page updates by itself and takes you into the app.
+        Press Start. The selfie page opens on this same tab. When you finish, it sends you back here, and the app takes you into Browse.
       </p>
 
       <button onClick={startVerification} disabled={busy} className="btn btn-primary">
@@ -230,7 +236,7 @@ export default function VerifyPage() {
       </button>
 
       {link && (
-        <a href={link} target="_blank" rel="noreferrer" className="text-sm underline">
+        <a href={link} className="text-sm underline">
           Open the verification page again
         </a>
       )}
