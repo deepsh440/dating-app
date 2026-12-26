@@ -140,11 +140,15 @@ function MatchPopup({ match, myPhoto, myName, onSayHello, onClose }) {
         </p>
 
         <div className="flex items-center justify-center gap-4">
-          <img
-            src={myPhoto || "/demo/1_demo.jpeg"}
-            alt={myName}
-            className="h-28 w-28 rounded-full object-cover shadow-lg"
-          />
+          {myPhoto ? (
+            <img
+              src={myPhoto}
+              alt={myName}
+              className="h-28 w-28 rounded-full object-cover shadow-lg"
+            />
+          ) : (
+            <div className="h-28 w-28 rounded-full bg-pink-100" />
+          )}
           <span className="text-3xl" aria-hidden="true">♥</span>
           {match.photoUrl ? (
             <img
@@ -175,12 +179,14 @@ export default function BrowsePage() {
   const [status, setStatus] = useState("loading");
   const [allProfiles, setAllProfiles] = useState([]);
   const [myProfile, setMyProfile] = useState(null);
+  const [myPhotoUrl, setMyPhotoUrl] = useState(null);
   const [myCity, setMyCity] = useState("");
   const [filters, setFilters] = useState(emptyFilters);
   const [cityOnly, setCityOnly] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [message, setMessage] = useState("");
-  const [newMatch, setNewMatch] = useState(null); const [lastLike, setLastLike] = useState(null); const [myPhotoUrl, setMyPhotoUrl] = useState(null);
+  const [newMatch, setNewMatch] = useState(null);
+  const [lastLike, setLastLike] = useState(null);
 
   useEffect(() => {
     load();
@@ -210,7 +216,8 @@ export default function BrowsePage() {
       return;
     }
 
-    setMyProfile(profile); setMyPhotoUrl(await getPhotoUrl(profile.photo_path));
+    setMyProfile(profile);
+    setMyPhotoUrl(await getPhotoUrl(profile.photo_path));
     setMyCity((profile.city || "").trim().toLowerCase());
 
     const { data: liked } = await supabase
@@ -244,7 +251,7 @@ export default function BrowsePage() {
     setStatus("ready");
   }
 
-  async function undoLike() { if (!lastLike || !user) return; await supabase.from("likes").delete().eq("from_id", user.id).eq("to
+  function toggleOption(key, value) {
     setFilters((prev) => ({
       ...prev,
       [key]: prev[key].includes(value)
@@ -281,13 +288,26 @@ export default function BrowsePage() {
       .eq("to_id", user.id)
       .maybeSingle();
 
-    setLastLike({ profile, at: Date.now() }); if (theyLikedMe) {
+    setAllProfiles((prev) => prev.filter((p) => p.id !== profile.id));
+    setLastLike({ profile, at: Date.now() });
 
     if (theyLikedMe) {
       setNewMatch(profile);
     } else {
       setMessage(`You liked ${profile.name}.`);
     }
+  }
+
+  async function undoLike() {
+    if (!lastLike || !user) return;
+    await supabase
+      .from("likes")
+      .delete()
+      .eq("from_id", user.id)
+      .eq("to_id", lastLike.profile.id);
+    setAllProfiles((prev) => [lastLike.profile, ...prev]);
+    setLastLike(null);
+    setMessage("Like undone.");
   }
 
   if (status === "loading") {
@@ -329,11 +349,19 @@ export default function BrowsePage() {
     matchesFilters(p, filters, cityOnly, myCity)
   );
 
+  const canUndo = lastLike && Date.now() - lastLike.at < 10000;
+
   return (
     <main className="fade-in mx-auto flex min-h-screen w-full max-w-6xl flex-col items-center gap-4 px-3 py-6">
       <h1 className="section-title">Browse profiles</h1>
 
-      {lastLike && Date.now() - lastLike.at < 10000 && (<div className="flex justify-center"><button type="button" onClick={undoLike}
+      {canUndo && (
+        <button type="button" onClick={undoLike} className="btn btn-ghost btn-sm">
+          Undo last like
+        </button>
+      )}
+
+      {message && (
         <p className="rounded-full bg-white px-4 py-2 text-center text-sm font-semibold text-rose-600 shadow">
           {message}
         </p>
