@@ -20,6 +20,10 @@ function friendlyError(message) {
   return message;
 }
 
+const EMPTY_WITH_LOGIN = "Log in to see your messages and matches.";
+const EMPTY_NO_MATCHES =
+  "No matches yet. When you like someone and they like you back, you can chat with them here. Start on Browse.";
+
 export default function ChatDrawer({ open, onClose, myId, onChange }) {
   const [contacts, setContacts] = useState([]);
   const [active, setActive] = useState(null);
@@ -181,7 +185,7 @@ export default function ChatDrawer({ open, onClose, myId, onChange }) {
             <div className="flex-1 overflow-y-auto p-3">
               {contacts.length === 0 && (
                 <p className="p-4 text-center" style={{ color: "var(--muted)" }}>
-                  No matches yet. Like someone on Browse, and when they like you back, you can chat here.
+                  {myId ? EMPTY_NO_MATCHES : EMPTY_WITH_LOGIN}
                 </p>
               )}
 

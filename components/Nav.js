@@ -61,57 +61,56 @@ export default function Nav() {
           Dating App
         </Link>
 
-        {signedIn ? (
-          <div className="flex flex-wrap items-center gap-1">
-            {links.map((l) => (
+        <div className="flex flex-wrap items-center gap-1">
+          {signedIn &&
+            links.map((l) => (
               <Link key={l.href} href={l.href} className="nav-link">
                 {l.label}
               </Link>
             ))}
 
-            <button
-              onClick={() => setChatOpen(true)}
-              aria-label="Messages"
-              className="relative ml-2 flex h-10 w-10 items-center justify-center rounded-full transition hover:scale-110 hover:bg-pink-50"
-              style={{ color: "var(--brand-dark)" }}
-            >
-              <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
-                <path d="M12 3C6.5 3 2 6.9 2 11.7c0 2.6 1.3 4.9 3.4 6.5V22l3.1-1.7c1 .3 2.1.4 3.5.4 5.5 0 10-3.9 10-8.7S17.5 3 12 3z" />
-              </svg>
-              {unread > 0 && (
-                <span
-                  className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-xs font-bold text-white"
-                  style={{ background: "linear-gradient(90deg, var(--brand), var(--accent))" }}
-                >
-                  {unread > 99 ? "99+" : unread}
-                </span>
-              )}
-            </button>
+          <button
+            onClick={() => setChatOpen(true)}
+            aria-label="Messages"
+            className="relative ml-2 flex h-10 w-10 items-center justify-center rounded-full transition hover:scale-110 hover:bg-pink-50"
+            style={{ color: "var(--brand-dark)" }}
+          >
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
+              <path d="M12 3C6.5 3 2 6.9 2 11.7c0 2.6 1.3 4.9 3.4 6.5V22l3.1-1.7c1 .3 2.1.4 3.5.4 5.5 0 10-3.9 10-8.7S17.5 3 12 3z" />
+            </svg>
+            {unread > 0 && (
+              <span
+                className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-xs font-bold text-white"
+                style={{ background: "linear-gradient(90deg, var(--brand), var(--accent))" }}
+              >
+                {unread > 99 ? "99+" : unread}
+              </span>
+            )}
+          </button>
 
+          {signedIn ? (
             <button onClick={logout} className="btn btn-ghost btn-sm ml-2">
               Log out
             </button>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2">
-            <Link href="/login" className="btn btn-ghost btn-sm">
-              Log in
-            </Link>
-            <Link href="/signup" className="btn btn-primary btn-sm">
-              Sign up
-            </Link>
-          </div>
-        )}
+          ) : (
+            <>
+              <Link href="/login" className="btn btn-ghost btn-sm ml-2">
+                Log in
+              </Link>
+              <Link href="/signup" className="btn btn-primary btn-sm">
+                Sign up
+              </Link>
+            </>
+          )}
+        </div>
       </nav>
 
-      {signedIn && (
-        <ChatDrawer
-          open={chatOpen}
-          onClose={() => setChatOpen(false)}
-          myId={myId}
-          onChange={() => myId && loadUnread(myId)}
-        />
-      )}
+      <ChatDrawer
+        open={chatOpen}
+        onClose={() => setChatOpen(false)}
+        myId={myId}
+        onChange={() => myId && loadUnread(myId)}
+      />
     </>
   );
 }
