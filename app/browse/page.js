@@ -180,7 +180,7 @@ export default function BrowsePage() {
       candidates.map(async (p) => {
         const photoUrl = await getPhotoUrl(p.photo_path);
         const { score, rows } = matchBreakdown(myProfile, p);
-        const bothLike = rows.find((r) => r.key === "singers")?.shared || [];
+        const bothLike = rows.filter((r) => ["singers", "genres", "movie_genres", "interests", "languages"].includes(r.key) && r.shared
         return { ...p, photoUrl, score, rows, bothLike };
       })
     );
@@ -403,7 +403,7 @@ export default function BrowsePage() {
 
                 {p.bothLike.length > 0 && (
                   <p className="w-full truncate text-center text-xs font-semibold text-pink-600">
-                    You both like: {p.bothLike.slice(0, 2).join(", ")}
+                    You both like: {p.bothLike.join(", ")}
                   </p>
                 )}
 
