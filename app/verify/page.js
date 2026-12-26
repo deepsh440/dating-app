@@ -15,6 +15,18 @@ function Shell({ title, children }) {
   );
 }
 
+// Shrinks a photo to about 1000px and well under Didit's 2 MB limit.
+async function shrinkImage(file) {
+  const img = await createImageBitmap(file);
+  const scale = Math.min(1, 1000 / Math.max(img.width, img.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(img.width * scale);
+  canvas.height = Math.round(img.height * scale);
+  canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+  return new File([blob], "photo.jpg", { type: "image/jpeg" });
+}
+
 async function authHeader() {
   const { data } = await supabase.auth.getSession();
   return data.session ? `Bearer ${data.session.access_token}` : null;
@@ -22,6 +34,7 @@ async function authHeader() {
 
 export default function VerifyPage() {
   const [status, setStatus] = useState("loading");
+  const [user, setUser] = useState(null);
   const [message, setMessage] = useState("");
   const [link, setLink] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -36,6 +49,7 @@ export default function VerifyPage() {
       setStatus("noUser");
       return;
     }
+    setUser(userData.user);
 
     const { data: p } = await supabase
       .from("profiles")
@@ -52,10 +66,39 @@ export default function VerifyPage() {
       return;
     }
     if (!p.photo_path) {
-      setStatus("notComplete");
+      setStatus("needsPhoto");
       return;
     }
     setStatus("ready");
+  }
+
+  async function uploadPhoto(e) {
+    const picked = e.target.files[0];
+    if (!picked) return;
+    setBusy(true);
+    setMessage("");
+
+    try {
+      const small = await shrinkImage(picked);
+      const path = `${user.id}/${Date.now()}.jpg`;
+
+      const { error: upErr } = await supabase.storage
+        .from("profile-photos")
+        .upload(path, small);
+      if (upErr) throw new Error(upErr.message);
+
+      const { error } = await supabase
+        .from("profiles")
+        .update({ photo_path: path })
+        .eq("id", user.id);
+      if (error) throw new Error(error.message);
+
+      await load();
+    } catch (err) {
+      setMessage("Could not save your photo: " + err.message);
+    }
+    setBusy(false);
+    e.target.value = "";
   }
 
   async function startVerification() {
@@ -92,7 +135,7 @@ export default function VerifyPage() {
       setStatus("approved");
       return;
     }
-    setMessage(data.message || `Result so far: ${data.status}. Finish the check on your phone, then try again.`);
+    setMessage(data.message || `Result so far: ${data.status}. Finish the check, then try again.`);
   }
 
   if (status === "loading") {
@@ -111,8 +154,21 @@ export default function VerifyPage() {
   if (status === "notComplete") {
     return (
       <Shell title="Finish your profile">
-        <p>Complete your profile and add a photo first.</p>
+        <p>Complete your profile first. Then you'll verify it here.</p>
         <Link href="/onboarding" className="btn btn-primary">Complete profile</Link>
+      </Shell>
+    );
+  }
+
+  if (status === "needsPhoto") {
+    return (
+      <Shell title="Add your photo">
+        <p className="text-sm" style={{ color: "var(--muted)" }}>
+          Choose a clear photo of your face. This is the photo your verification is compared against.
+        </p>
+        <input type="file" accept="image/*" onChange={uploadPhoto} disabled={busy} className="text-sm" />
+        {busy && <p className="text-sm">Saving photo...</p>}
+        {message && <p className="text-sm font-semibold text-rose-600">{message}</p>}
       </Shell>
     );
   }
@@ -128,9 +184,12 @@ export default function VerifyPage() {
 
   return (
     <Shell title="Verify it's you">
+      <div className="w-full rounded-2xl bg-pink-50 p-3 text-sm" style={{ color: "var(--ink)" }}>
+        <strong>Test mode.</strong> The selfie check runs in a test environment, so no real face check is done yet.
+      </div>
+
       <p className="text-sm" style={{ color: "var(--muted)" }}>
-        Press Start. A secure page opens, where a short selfie check is done on your phone.
-        When you finish, come back here and press Check my result.
+        Press Start. A secure page opens where you take a short selfie. When you finish, come back here and press Check my result.
       </p>
 
       <button onClick={startVerification} disabled={busy} className="btn btn-primary">
@@ -139,7 +198,7 @@ export default function VerifyPage() {
 
       {link && (
         <a href={link} target="_blank" rel="noreferrer" className="text-sm underline">
-          Open the verification link again
+          Open the verification page again
         </a>
       )}
 
