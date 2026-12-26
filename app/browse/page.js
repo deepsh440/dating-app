@@ -180,7 +180,7 @@ export default function BrowsePage() {
   const [cityOnly, setCityOnly] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [message, setMessage] = useState("");
-  const [newMatch, setNewMatch] = useState(null); const [myPhotoUrl, setMyPhotoUrl] = useState(null);
+  const [newMatch, setNewMatch] = useState(null); const [lastLike, setLastLike] = useState(null); const [myPhotoUrl, setMyPhotoUrl] = useState(null);
 
   useEffect(() => {
     load();
@@ -244,7 +244,7 @@ export default function BrowsePage() {
     setStatus("ready");
   }
 
-  function toggleOption(key, value) {
+  async function undoLike() { if (!lastLike || !user) return; await supabase.from("likes").delete().eq("from_id", user.id).eq("to
     setFilters((prev) => ({
       ...prev,
       [key]: prev[key].includes(value)
@@ -281,7 +281,7 @@ export default function BrowsePage() {
       .eq("to_id", user.id)
       .maybeSingle();
 
-    setAllProfiles((prev) => prev.filter((p) => p.id !== profile.id));
+    setLastLike({ profile, at: Date.now() }); if (theyLikedMe) {
 
     if (theyLikedMe) {
       setNewMatch(profile);
@@ -333,7 +333,7 @@ export default function BrowsePage() {
     <main className="fade-in mx-auto flex min-h-screen w-full max-w-6xl flex-col items-center gap-4 px-3 py-6">
       <h1 className="section-title">Browse profiles</h1>
 
-      {message && (
+      {lastLike && Date.now() - lastLike.at < 10000 && (<div className="flex justify-center"><button type="button" onClick={undoLike}
         <p className="rounded-full bg-white px-4 py-2 text-center text-sm font-semibold text-rose-600 shadow">
           {message}
         </p>
