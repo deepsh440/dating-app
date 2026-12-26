@@ -54,7 +54,7 @@ export async function POST(request) {
     },
     body: JSON.stringify({
       workflow_id: process.env.DIDIT_WORKFLOW_ID,
-      vendor_data: user.id,
+      vendor_data: user.id, callback: new URL(request.url).origin + "/verify", callback_method: "both",
       portrait_image: portraitImage,
     }),
   });
