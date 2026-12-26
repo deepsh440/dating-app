@@ -4,14 +4,10 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
 import { getPhotoUrl } from "../../lib/photos";
-import ChatDrawer from "../../components/ChatDrawer";
 
 export default function MatchesPage() {
   const [status, setStatus] = useState("loading");
-  const [me, setMe] = useState(null);
   const [matches, setMatches] = useState([]);
-  const [chatOpen, setChatOpen] = useState(false);
-  const [chatInitial, setChatInitial] = useState(null);
 
   useEffect(() => {
     load();
@@ -24,7 +20,6 @@ export default function MatchesPage() {
       return;
     }
     const myId = userData.user.id;
-    setMe(myId);
 
     const { data: likes } = await supabase.from("likes").select("from_id, to_id");
     const iLiked = new Set((likes || []).filter((l) => l.from_id === myId).map((l) => l.to_id));
@@ -51,18 +46,6 @@ export default function MatchesPage() {
 
     setMatches(list);
     setStatus("ready");
-  }
-
-  // Opens the chat on this page, with the person selected and optional text typed in.
-  function openChat(m, prefill) {
-    setChatInitial({
-      id: m.id,
-      name: m.name,
-      photoUrl: m.photoUrl,
-      prefill,
-      nonce: Date.now(),
-    });
-    setChatOpen(true);
   }
 
   if (status === "loading") {
@@ -136,37 +119,19 @@ export default function MatchesPage() {
                     <p className="text-xs font-bold" style={{ color: "var(--ink)" }}>
                       {firstPrompt.answer}
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => openChat(m, `Re: "${firstPrompt.answer}" `)}
-                      className="btn btn-ghost btn-sm mt-2 w-full"
-                    >
-                      Reply to this
-                    </button>
                   </div>
                 )}
 
-                <button
-                  type="button"
-                  onClick={() => openChat(m, "")}
+                <Link
+                  href={`/chat/${m.id}`}
                   className="btn btn-primary btn-sm w-full"
                 >
                   Message
-                </button>
+                </Link>
               </div>
             );
           })}
         </div>
-      )}
-
-      {me && (
-        <ChatDrawer
-          open={chatOpen}
-          onClose={() => setChatOpen(false)}
-          myId={me}
-          onChange={() => {}}
-          initial={chatInitial}
-        />
       )}
     </main>
   );
