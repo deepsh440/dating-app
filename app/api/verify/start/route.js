@@ -74,7 +74,7 @@ export async function POST(request) {
     .from("verification_sessions")
     .insert({ session_id: sessionId, user_id: user.id });
 
-  if (saveError) {
+  if (saveError && saveError.code !== "23505") {
     return Response.json({ error: "Could not save session: " + saveError.message }, { status: 500 });
   }
 
