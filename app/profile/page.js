@@ -2,198 +2,59 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
-import { matchBreakdown } from "../../lib/match";
 import { getPhotoUrl } from "../../lib/photos";
-import {
-  INTENTS,
-  FOOD,
-  LANGUAGES,
-  GENRES,
-  SINGERS,
-  MOVIE_GENRES,
-  INTERESTS,
-} from "../../lib/options";
-import LikeButton from "../../components/LikeButton";
-import CountdownUnlike from "../../components/CountdownUnlike";
+import { GENDERS, LOOKING_FOR, INTENTS, FOOD } from "../../lib/options";
 
-const asOptions = (list) => list.map((v) => ({ value: v, label: v }));
-
-const FILTER_SECTIONS = [
-  { key: "intent", label: "What they want", options: INTENTS },
-  { key: "food", label: "Food", options: FOOD },
-  { key: "languages", label: "Languages", options: asOptions(LANGUAGES) },
-  { key: "genres", label: "Music genres", options: asOptions(GENRES) },
-  { key: "singers", label: "Singers", options: asOptions(SINGERS) },
-  { key: "movie_genres", label: "Movie genres", options: asOptions(MOVIE_GENRES) },
-  { key: "interests", label: "Interests", options: asOptions(INTERESTS) },
-];
-
-const emptyFilters = {
-  intent: [],
-  food: [],
-  languages: [],
-  genres: [],
-  singers: [],
-  movie_genres: [],
-  interests: [],
-};
-
-const HIGHLIGHT_KEYS = ["singers", "genres", "movie_genres", "interests", "languages"];
-const UNDO_WINDOW_MS = 10000;
-
-// Both people must want the other's gender.
-function isCompatible(me, other) {
-  const iWant =
-    me.looking_for === "everyone" ||
-    (me.looking_for === "men" && other.gender === "man") ||
-    (me.looking_for === "women" && other.gender === "woman");
-
-  const theyWant =
-    other.looking_for === "everyone" ||
-    (other.looking_for === "men" && me.gender === "man") ||
-    (other.looking_for === "women" && me.gender === "woman");
-
-  return iWant && theyWant;
+function labelOf(list, value) {
+  return list.find((i) => i.value === value)?.label || value;
 }
 
-// Within a category: any selected option matches.
-// Across categories: every category with a selection must match.
-function matchesFilters(p, filters, cityOnly, myCity) {
-  for (const key of Object.keys(filters)) {
-    const selected = filters[key];
-    if (selected.length === 0) continue;
-
-    const value = p[key];
-    if (Array.isArray(value)) {
-      if (!value.some((v) => selected.includes(v))) return false;
-    } else if (!selected.includes(value)) {
-      return false;
-    }
-  }
-
-  if (cityOnly && (p.city || "").trim().toLowerCase() !== myCity) return false;
-  return true;
+function nameLine(p) {
+  return `${p.name}, ${p.age}${p.profession ? ` (${p.profession})` : ""}`;
 }
 
-// The strongest shared items across all categories, most important first.
-function topHighlights(rows, limit = 3) {
-  return rows
-    .filter((r) => HIGHLIGHT_KEYS.includes(r.key) && r.shared.length > 0)
-    .sort((a, b) => b.weight - a.weight)
-    .flatMap((r) => r.shared)
-    .slice(0, limit);
-}
-
-function WhyYouMatch({ rows }) {
-  const [open, setOpen] = useState(false);
+function Row({ label, value }) {
+  if (!value) return null;
   return (
-    <div className="w-full">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        className="btn btn-ghost w-full px-2 py-1 text-xs"
-      >
-        {open ? "Hide details" : "Why you match"}
-      </button>
-
-      {open && (
-        <div className="fade-in mt-2 flex flex-col gap-2 text-left">
-          {rows.map((r) => (
-            <div key={r.key}>
-              <div className="flex justify-between text-xs font-semibold">
-                <span>{r.label}</span>
-                <span style={{ color: r.matched ? "var(--brand-dark)" : "var(--muted)" }}>
-                  {Math.round(r.value * 100)}%
-                </span>
-              </div>
-              <div className="mt-1 flex flex-wrap gap-1">
-                {r.shared.length > 0 ? (
-                  r.shared.map((item) => (
-                    <span key={item} className="tag text-[10px]">
-                      {item}
-                    </span>
-                  ))
-                ) : (
-                  <span className="text-[10px]" style={{ color: "var(--muted)" }}>
-                    Nothing in common
-                  </span>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+    <div className="flex justify-between gap-4 text-sm">
+      <span style={{ color: "var(--muted)" }}>{label}</span>
+      <span className="font-semibold text-right">{value}</span>
     </div>
   );
 }
 
-function MatchPopup({ match, myPhoto, myName, onSayHello, onClose }) {
-  if (!match) return null;
+function Chips({ label, items }) {
+  if (!items || items.length === 0) return null;
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-6" onClick={onClose}>
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="fade-in flex w-full max-w-sm flex-col items-center gap-5 rounded-3xl bg-white p-6 text-center shadow-2xl"
-      >
-        <p className="brand-text text-3xl font-extrabold">It's a match!</p>
-        <p style={{ color: "var(--muted)" }}>
-          You and {match.name} both liked each other.
-        </p>
-
-        <div className="flex items-center justify-center gap-4">
-          {myPhoto ? (
-            <img
-              src={myPhoto}
-              alt={myName}
-              className="h-28 w-28 rounded-full object-cover shadow-lg"
-            />
-          ) : (
-            <div className="h-28 w-28 rounded-full bg-pink-100" />
-          )}
-          <span className="text-3xl" aria-hidden="true">♥</span>
-          {match.photoUrl ? (
-            <img
-              src={match.photoUrl}
-              alt={match.name}
-              className="h-28 w-28 rounded-full object-cover shadow-lg"
-            />
-          ) : (
-            <div className="h-28 w-28 rounded-full bg-pink-100" />
-          )}
-        </div>
-
-        <div className="flex w-full flex-col gap-2">
-          <button onClick={onSayHello} className="btn btn-primary">
-            Say hello
-          </button>
-          <button onClick={onClose} className="btn btn-ghost">
-            Keep browsing
-          </button>
-        </div>
+    <div>
+      <p className="mb-2 text-sm" style={{ color: "var(--muted)" }}>{label}</p>
+      <div className="flex flex-wrap gap-2">
+        {items.map((item) => (
+          <span key={item} className="tag">{item}</span>
+        ))}
       </div>
     </div>
   );
 }
 
-export default function BrowsePage() {
+export default function ProfilePage() {
+  const router = useRouter();
+  const fileRef = useRef(null);
   const [user, setUser] = useState(null);
   const [status, setStatus] = useState("loading");
-  const [allProfiles, setAllProfiles] = useState([]);
-  const [myProfile, setMyProfile] = useState(null);
-  const [myPhotoUrl, setMyPhotoUrl] = useState(null);
-  const [myCity, setMyCity] = useState("");
-  const [filters, setFilters] = useState(emptyFilters);
-  const [cityOnly, setCityOnly] = useState(false);
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [profile, setProfile] = useState(null);
+  const [photoUrl, setPhotoUrl] = useState(null);
+  const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState("");
-  const [newMatch, setNewMatch] = useState(null);
-  const [lastLike, setLastLike] = useState(null);
-  const undoTimer = useRef(null);
+  const [contact, setContact] = useState("");
+  const [savedContact, setSavedContact] = useState(false);
+  const [confirmText, setConfirmText] = useState("");
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     load();
-    return () => clearTimeout(undoTimer.current);
   }, []);
 
   async function load() {
@@ -202,135 +63,146 @@ export default function BrowsePage() {
       setStatus("noUser");
       return;
     }
-    const me = userData.user;
-    setUser(me);
+    setUser(userData.user);
 
-    const { data: profile } = await supabase
+    const { data } = await supabase
       .from("profiles")
       .select("*")
-      .eq("id", me.id)
+      .eq("id", userData.user.id)
       .maybeSingle();
 
-    if (!profile || !profile.verified) {
-      setStatus("notVerified");
-      return;
-    }
-    if (!profile.gender || !profile.looking_for) {
-      setStatus("needsOnboarding");
+    if (!data || !data.gender) {
+      setProfile(data);
+      setStatus("incomplete");
       return;
     }
 
-    setMyProfile(profile);
-    setMyPhotoUrl(await getPhotoUrl(profile.photo_path));
-    setMyCity((profile.city || "").trim().toLowerCase());
+    const { data: c } = await supabase
+      .from("contact_details")
+      .select("share_contact")
+      .eq("user_id", userData.user.id)
+      .maybeSingle();
 
-    const { data: liked } = await supabase
-      .from("likes")
-      .select("to_id")
-      .eq("from_id", me.id);
-    const likedIds = (liked || []).map((l) => l.to_id);
-
-    const { data: others } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("verified", true)
-      .neq("id", me.id);
-
-    const candidates = (others || [])
-      .filter((p) => !likedIds.includes(p.id))
-      .filter((p) => p.gender && p.looking_for)
-      .filter((p) => isCompatible(profile, p));
-
-    const withExtras = await Promise.all(
-      candidates.map(async (p) => {
-        const photoUrl = await getPhotoUrl(p.photo_path);
-        const { score, rows } = matchBreakdown(profile, p);
-        const highlights = topHighlights(rows);
-        return { ...p, photoUrl, score, rows, highlights };
-      })
-    );
-
-    withExtras.sort((a, b) => b.score - a.score);
-    setAllProfiles(withExtras);
+    setContact(c?.share_contact || "");
+    setSavedContact(!!c?.share_contact);
+    setProfile(data);
+    setPhotoUrl(await getPhotoUrl(data.photo_path));
     setStatus("ready");
   }
 
-  function toggleOption(key, value) {
-    setFilters((prev) => ({
-      ...prev,
-      [key]: prev[key].includes(value)
-        ? prev[key].filter((v) => v !== value)
-        : [...prev[key], value],
-    }));
-  }
-
-  function clearFilters() {
-    setFilters(emptyFilters);
-    setCityOnly(false);
-  }
-
-  function removeProfile(id) {
-    setAllProfiles((prev) => prev.filter((p) => p.id !== id));
-  }
-
-  async function handleLike(profile) {
+  async function handlePhoto(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    setUploading(true);
     setMessage("");
 
-    const { error } = await supabase
-      .from("likes")
-      .insert({ from_id: user.id, to_id: profile.id });
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const path = `${user.id}/${Date.now()}-${safeName}`;
 
-    if (error) {
-      setMessage(
-        error.message.includes("Daily like limit")
-          ? error.message
-          : "Error: " + error.message
-      );
+    const { error: uploadError } = await supabase.storage
+      .from("profile-photos")
+      .upload(path, file);
+
+    if (uploadError) {
+      setUploading(false);
+      setMessage("Upload error: " + uploadError.message);
+      e.target.value = "";
       return;
     }
 
-    const { data: theyLikedMe } = await supabase
-      .from("likes")
-      .select("from_id")
-      .eq("from_id", profile.id)
-      .eq("to_id", user.id)
-      .maybeSingle();
+    const { data: updated, error: dbError } = await supabase
+      .from("profiles")
+      .update({ photo_path: path })
+      .eq("id", user.id)
+      .select();
 
-    // A previous like is now final, so its card leaves the list.
-    if (lastLike) {
-      clearTimeout(undoTimer.current);
-      removeProfile(lastLike.profile.id);
-    }
-
-    const at = Date.now();
-    setLastLike({ profile, at });
-
-    // The card stays visible with a countdown Unlike button, then leaves.
-    clearTimeout(undoTimer.current);
-    undoTimer.current = setTimeout(() => {
-      removeProfile(profile.id);
-      setLastLike(null);
-    }, UNDO_WINDOW_MS);
-
-    if (theyLikedMe) {
-      setNewMatch(profile);
+    if (dbError) {
+      setMessage("Error: " + dbError.message);
+    } else if (!updated || updated.length === 0) {
+      setMessage("Complete your profile first, then add a photo.");
     } else {
-      setMessage(`You liked ${profile.name}.`);
+      setProfile((prev) => ({ ...prev, photo_path: path }));
+      setPhotoUrl(await getPhotoUrl(path));
+      setMessage("Photo updated.");
     }
+
+    setUploading(false);
+    e.target.value = "";
   }
 
-  async function undoLike() {
-    if (!lastLike || !user) return;
-    clearTimeout(undoTimer.current);
+  async function saveContact(e) {
+    e.preventDefault();
+    setMessage("");
+    const value = contact.trim();
 
-    await supabase
-      .from("likes")
-      .delete()
-      .eq("from_id", user.id)
-      .eq("to_id", lastLike.profile.id);
+    if (!value) {
+      await supabase.from("contact_details").delete().eq("user_id", user.id);
+      setSavedContact(false);
+      setMessage("Your contact was removed.");
+      return;
+    }
 
-    setLastLike(null);
-    setMessage(`Unliked ${lastLike.profile.name}.`);
+    const { error } = await supabase
+      .from("contact_details")
+      .upsert({ user_id: user.id, share_contact: value, updated_at: new Date().toISOString() });
+
+    if (error) {
+      setMessage("Error: " + error.message);
+      return;
+    }
+    setSavedContact(true);
+    setMessage("Contact saved. It's shared only after you both accept in chat.");
+  }
+
+  async function togglePause() {
+    setMessage("");
+    const next = !profile.paused;
+
+    const { error } = await supabase
+      .from("profiles")
+      .update({ paused: next })
+      .eq("id", user.id);
+
+    if (error) {
+      setMessage("Error: " + error.message);
+      return;
+    }
+    setProfile((prev) => ({ ...prev, paused: next }));
+    setMessage(
+      next
+        ? "Your profile is paused. Others can't see it until you turn it back on."
+        : "Your profile is visible again."
+    );
+  }
+
+  async function deleteAccount() {
+    if (confirmText !== "DELETE") {
+      setMessage("Type DELETE in the box to confirm.");
+      return;
+    }
+    setDeleting(true);
+    setMessage("");
+
+    const { data: files } = await supabase.storage
+      .from("profile-photos")
+      .list(user.id, { limit: 100 });
+
+    if (files && files.length > 0) {
+      await supabase.storage
+        .from("profile-photos")
+        .remove(files.map((f) => `${user.id}/${f.name}`));
+    }
+
+    const { error } = await supabase.rpc("delete_my_account");
+
+    if (error) {
+      setDeleting(false);
+      setMessage("Error: " + error.message);
+      return;
+    }
+
+    await supabase.auth.signOut();
+    router.push("/");
   }
 
   if (status === "loading") {
@@ -346,213 +218,143 @@ export default function BrowsePage() {
     );
   }
 
-  if (status === "notVerified") {
+  if (status === "incomplete") {
     return (
       <main className="card fade-in mx-auto mt-16 flex max-w-sm flex-col items-center gap-4 text-center">
-        <p>Verify your profile before you can browse.</p>
-        <Link href="/verify" className="btn btn-primary">Go to verification</Link>
-      </main>
-    );
-  }
-
-  if (status === "needsOnboarding") {
-    return (
-      <main className="card fade-in mx-auto mt-16 flex max-w-sm flex-col items-center gap-4 text-center">
-        <p>Finish your profile so we can find your matches.</p>
+        <p>Finish setting up your profile to see it here.</p>
         <Link href="/onboarding" className="btn btn-primary">Complete profile</Link>
       </main>
     );
   }
 
-  const activeCount =
-    Object.values(filters).reduce((sum, list) => sum + list.length, 0) +
-    (cityOnly ? 1 : 0);
-
-  const visible = allProfiles.filter((p) =>
-    matchesFilters(p, filters, cityOnly, myCity)
-  );
-
   return (
-    <main className="fade-in mx-auto flex min-h-screen w-full max-w-6xl flex-col items-center gap-4 px-3 py-6">
-      <h1 className="section-title">Browse profiles</h1>
+    <main className="fade-in mx-auto flex min-h-screen w-full max-w-md flex-col gap-6 p-6">
+      <h1 className="section-title">Your profile</h1>
 
       {message && (
-        <p className="rounded-full bg-white px-4 py-2 text-center text-sm font-semibold text-rose-600 shadow">
+        <p className="rounded-full bg-white px-5 py-2 text-center text-sm font-semibold shadow" style={{ color: "var(--ink)" }}>
           {message}
         </p>
       )}
 
-      <div className="flex w-full max-w-3xl flex-col gap-3">
-        <div className="flex items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={() => setFiltersOpen((o) => !o)}
-            className="btn btn-ghost btn-sm"
-          >
-            {filtersOpen ? "Hide filters" : "Show filters"}
-            {activeCount > 0 && (
-              <span
-                className="ml-2 rounded-full px-2 py-0.5 text-xs font-bold text-white"
-                style={{ background: "linear-gradient(90deg, var(--brand), var(--accent))" }}
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[360px_1fr] lg:items-start lg:gap-8">
+        <div className="flex flex-col gap-6 lg:sticky lg:top-28">
+          <div className="card flex flex-col items-center gap-4">
+            {photoUrl ? (
+              <div className="photo-card w-full">
+                <img src={photoUrl} alt="Your photo" className="aspect-[3/4] w-full object-cover" />
+                <div className="photo-caption">
+                  <p className="text-lg font-bold">{nameLine(profile)}</p>
+                </div>
+              </div>
+            ) : (
+              <div
+                className="flex aspect-[3/4] w-full items-center justify-center rounded-2xl"
+                style={{ background: "#fff0f5", color: "var(--muted)" }}
               >
-                {activeCount}
-              </span>
+                No photo yet
+              </div>
             )}
-          </button>
 
-          {activeCount > 0 && (
-            <button type="button" onClick={clearFilters} className="btn btn-ghost btn-sm">
-              Clear all
+            {profile.verified && <span className="tag">✓ Verified</span>}
+
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              disabled={uploading}
+              className="btn btn-ghost btn-sm"
+            >
+              {uploading ? "Uploading..." : "Update photo"}
             </button>
-          )}
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handlePhoto}
+            />
+          </div>
+
+          <div className="card flex flex-col gap-3">
+            <p className="text-sm font-bold">Visibility</p>
+            <p className="text-sm" style={{ color: "var(--muted)" }}>
+              {profile.paused
+                ? "Your profile is paused. It's hidden from Browse and from others' matches."
+                : "Your profile is visible to matches on Browse."}
+            </p>
+            <button type="button" onClick={togglePause} className="btn btn-ghost">
+              {profile.paused ? "Make my profile visible" : "Pause my profile"}
+            </button>
+          </div>
         </div>
 
-        {filtersOpen && (
-          <div className="card fade-in flex flex-col gap-5 text-left">
+        <div className="flex flex-col gap-6">
+          <div className="card flex flex-col gap-4">
             <div>
-              <p className="mb-2 text-sm font-bold">Location</p>
-              <div className="flex flex-wrap gap-2">
-                <Chip selected={cityOnly} onClick={() => setCityOnly((c) => !c)}>
-                  Only my city
-                </Chip>
-              </div>
+              <h2 className="text-2xl font-bold">{nameLine(profile)}</h2>
+              {profile.city && (
+                <p className="text-sm" style={{ color: "var(--muted)" }}>{profile.city}</p>
+              )}
             </div>
 
-            {FILTER_SECTIONS.map((section) => (
-              <div key={section.key}>
-                <p className="mb-2 text-sm font-bold">
-                  {section.label}
-                  {filters[section.key].length > 0 && (
-                    <span className="ml-2 font-normal" style={{ color: "var(--muted)" }}>
-                      ({filters[section.key].length} selected)
-                    </span>
-                  )}
-                </p>
-                <div className="flex max-h-48 flex-wrap gap-2 overflow-y-auto">
-                  {section.options.map((opt) => (
-                    <Chip
-                      key={opt.value}
-                      selected={filters[section.key].includes(opt.value)}
-                      onClick={() => toggleOption(section.key, opt.value)}
-                    >
-                      {opt.label}
-                    </Chip>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+            {profile.bio && <p>{profile.bio}</p>}
 
-        <p className="text-sm" style={{ color: "var(--muted)" }}>
-          Showing {visible.length} of {allProfiles.length} people
-        </p>
+            <Row label="I am" value={labelOf(GENDERS, profile.gender)} />
+            <Row label="Profession" value={profile.profession} />
+            <Row label="Looking for" value={labelOf(LOOKING_FOR, profile.looking_for)} />
+            <Row label="I want" value={labelOf(INTENTS, profile.intent)} />
+            <Row label="Food" value={labelOf(FOOD, profile.food)} />
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Chips label="Singers" items={profile.singers} />
+              <Chips label="Music genres" items={profile.genres} />
+              <Chips label="Movie genres" items={profile.movie_genres} />
+              <Chips label="Languages" items={profile.languages} />
+            </div>
+            <Chips label="Interests" items={profile.interests} />
+
+            <Link href="/onboarding" className="btn btn-primary">Edit profile</Link>
+          </div>
+
+          <form onSubmit={saveContact} className="card flex flex-col gap-3">
+            <p className="text-sm font-bold">Contact to share (optional)</p>
+            <p className="text-sm" style={{ color: "var(--muted)" }}>
+              Add an Instagram handle or similar. It's never shown on your profile. Matches can see it only after you both accept a contact exchange in chat.
+            </p>
+            <input
+              className="field"
+              placeholder="e.g. @yourhandle"
+              maxLength={100}
+              value={contact}
+              onChange={(e) => setContact(e.target.value)}
+            />
+            <button type="submit" className="btn btn-primary btn-sm">
+              {savedContact ? "Update contact" : "Save contact"}
+            </button>
+          </form>
+
+          <div className="card flex flex-col gap-3 border-2 border-rose-100">
+            <p className="text-sm font-bold text-rose-600">Delete my account</p>
+            <p className="text-sm" style={{ color: "var(--muted)" }}>
+              This permanently deletes your profile, photos, likes, matches, and messages. It can't be undone.
+            </p>
+            <input
+              className="field"
+              placeholder="Type DELETE to confirm"
+              value={confirmText}
+              onChange={(e) => setConfirmText(e.target.value)}
+            />
+            <button
+              type="button"
+              onClick={deleteAccount}
+              disabled={deleting}
+              className="btn btn-danger"
+            >
+              {deleting ? "Deleting..." : "Delete my account"}
+            </button>
+          </div>
+        </div>
       </div>
-
-      {visible.length === 0 ? (
-        <p className="card text-center">
-          {allProfiles.length === 0
-            ? "No new matches right now. Check back soon!"
-            : "No one matches these filters. Try removing a few."}
-        </p>
-      ) : (
-        <>
-          <p className="text-sm font-semibold" style={{ color: "var(--muted)" }}>
-            Scroll down to see more
-          </p>
-
-          <div className="grid w-full grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            {visible.map((p) => {
-              const isJustLiked = lastLike && lastLike.profile.id === p.id;
-              return (
-                <div key={p.id} className="card relative flex flex-col items-center gap-2 p-3">
-                  <span
-                    className="absolute right-2 top-2 z-10 rounded-full px-2 py-0.5 text-xs font-bold text-white"
-                    style={{ background: "linear-gradient(90deg, var(--brand), var(--accent))" }}
-                  >
-                    {p.score}%
-                  </span>
-
-                  {p.photoUrl ? (
-                    <img
-                      src={p.photoUrl}
-                      alt={p.name}
-                      className="aspect-[3/4] w-full rounded-xl object-cover"
-                    />
-                  ) : (
-                    <div
-                      className="flex aspect-[3/4] w-full items-center justify-center rounded-xl text-xs"
-                      style={{ background: "#fff0f5", color: "var(--muted)" }}
-                    >
-                      No photo
-                    </div>
-                  )}
-
-                  <h2 className="w-full truncate text-center text-base font-bold">
-                    {p.name}, {p.age}
-                    {p.profession && (
-                      <span className="font-normal" style={{ color: "var(--muted)" }}>
-                        {" "}({p.profession})
-                      </span>
-                    )}
-                  </h2>
-
-                  {p.city && (
-                    <p className="w-full truncate text-center text-xs" style={{ color: "var(--muted)" }}>
-                      {p.city}
-                    </p>
-                  )}
-
-                  {p.highlights.length > 0 && (
-                    <p className="w-full truncate text-center text-xs font-semibold text-pink-600">
-                      You both like: {p.highlights.join(", ")}
-                    </p>
-                  )}
-
-                  <WhyYouMatch rows={p.rows} />
-
-                  {isJustLiked ? (
-                    <CountdownUnlike onUnlike={undoLike} until={lastLike.at + UNDO_WINDOW_MS} />
-                  ) : (
-                    <LikeButton onLike={() => handleLike(p)} />
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </>
-      )}
-
-      <MatchPopup
-        match={newMatch}
-        myPhoto={myPhotoUrl}
-        myName={myProfile?.name}
-        onSayHello={() => {
-          setNewMatch(null);
-          window.location.href = "/matches";
-        }}
-        onClose={() => {
-          setMessage(`It's a match with ${newMatch?.name}!`);
-          setNewMatch(null);
-        }}
-      />
     </main>
-  );
-}
-
-function Chip({ selected, onClick, children }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="rounded-full border-2 px-3 py-1 text-sm font-semibold transition hover:scale-105"
-      style={{
-        borderColor: selected ? "var(--brand)" : "#f0d6e0",
-        background: selected ? "linear-gradient(90deg, var(--brand), #ff758f)" : "#fff",
-        color: selected ? "#fff" : "var(--ink)",
-      }}
-    >
-      {children}
-    </button>
   );
 }
