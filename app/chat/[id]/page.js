@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "../../../lib/supabase";
 import { getPhotoUrl } from "../../../lib/photos";
 import SafetyMenu from "../../../components/SafetyMenu";
@@ -11,7 +11,12 @@ import ContactExchange from "../../../components/ContactExchange";
 export default function ConversationPage() {
   const params = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const otherId = params.id;
+
+  const quotePrompt = searchParams.get("prompt");
+  const quoteAnswer = searchParams.get("answer");
+
   const [status, setStatus] = useState("loading");
   const [myId, setMyId] = useState(null);
   const [other, setOther] = useState(null);
@@ -102,10 +107,15 @@ export default function ConversationPage() {
     setSending(true);
     setError("");
 
+    const quote =
+      quotePrompt && quoteAnswer
+        ? { prompt: quotePrompt, answer: quoteAnswer }
+        : null;
+
     const { data, error: rpcError } = await supabase.rpc("send_message", {
       to_user: otherId,
       msg: body,
-      prompt_quote: null,
+      prompt_quote: quote,
     });
 
     setSending(false);
@@ -183,6 +193,20 @@ export default function ConversationPage() {
                   color: mine ? "#fff" : "var(--ink)",
                 }}
               >
+                {m.reply_to && (
+                  <div
+                    className="mb-1 rounded-xl px-2 py-1 text-[11px]"
+                    style={{
+                      background: mine ? "rgba(255,255,255,0.2)" : "rgba(255,255,255,0.7)",
+                      color: mine ? "#fff" : "var(--muted)",
+                    }}
+                  >
+                    <p className="font-semibold">
+                      {mine ? "You replied to their prompt" : "Replied to your prompt"}
+                    </p>
+                    <p className="truncate">“{m.reply_to.answer}”</p>
+                  </div>
+                )}
                 {m.body}
               </div>
             </div>
@@ -197,10 +221,31 @@ export default function ConversationPage() {
         </p>
       )}
 
+      {quotePrompt && quoteAnswer && (
+        <div className="flex items-start justify-between gap-2 rounded-2xl bg-pink-50 p-3 text-xs">
+          <div className="min-w-0">
+            <p className="font-semibold" style={{ color: "var(--muted)" }}>
+              Replying to: {quotePrompt}
+            </p>
+            <p className="truncate" style={{ color: "var(--ink)" }}>
+              {quoteAnswer}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => router.replace(`/chat/${otherId}`)}
+            className="shrink-0 font-bold"
+            style={{ color: "var(--brand-dark)" }}
+          >
+            ×
+          </button>
+        </div>
+      )}
+
       <form onSubmit={send} className="flex gap-2 rounded-2xl border bg-white p-3 shadow-lg">
         <input
           className="field"
-          placeholder="Type a message"
+          placeholder={quotePrompt ? "Write your reply" : "Type a message"}
           maxLength={500}
           value={text}
           onChange={(e) => setText(e.target.value)}

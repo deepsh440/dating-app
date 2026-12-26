@@ -2,10 +2,12 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
 import { getPhotoUrl } from "../../lib/photos";
 
 export default function MatchesPage() {
+  const router = useRouter();
   const [status, setStatus] = useState("loading");
   const [matches, setMatches] = useState([]);
 
@@ -46,6 +48,12 @@ export default function MatchesPage() {
 
     setMatches(list);
     setStatus("ready");
+  }
+
+  // Opens the conversation. A reply passes the prompt in the address, so the chat can quote it.
+  function openConversation(m, prompt) {
+    const quote = prompt ? `?prompt=${encodeURIComponent(prompt.prompt)}&answer=${encodeURIComponent(prompt.answer)}` : "";
+    router.push(`/chat/${m.id}${quote}`);
   }
 
   if (status === "loading") {
@@ -119,15 +127,23 @@ export default function MatchesPage() {
                     <p className="text-xs font-bold" style={{ color: "var(--ink)" }}>
                       {firstPrompt.answer}
                     </p>
+                    <button
+                      type="button"
+                      onClick={() => openConversation(m, firstPrompt)}
+                      className="btn btn-ghost btn-sm mt-2 w-full"
+                    >
+                      Reply to this
+                    </button>
                   </div>
                 )}
 
-                <Link
-                  href={`/chat/${m.id}`}
+                <button
+                  type="button"
+                  onClick={() => openConversation(m, null)}
                   className="btn btn-primary btn-sm w-full"
                 >
                   Message
-                </Link>
+                </button>
               </div>
             );
           })}
