@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { getPhotoUrl } from "../lib/photos";
-import SafetyMenu from "./SafetyMenu"; import ContactExchange from "./ContactExchange";
+import SafetyMenu from "./SafetyMenu";
+import ContactExchange from "./ContactExchange";
 
 function formatTime(iso) {
   const d = new Date(iso);
@@ -257,7 +258,11 @@ export default function ChatDrawer({ open, onClose, myId, onChange }) {
               </div>
             </div>
 
-            <div className="p-4 pb-0"><ContactExchange myId={myId} otherId={active.id} otherName={active.name} /></div><div cla
+            <div className="p-4 pb-0">
+              <ContactExchange myId={myId} otherId={active.id} otherName={active.name} />
+            </div>
+
+            <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
               {messages.length === 0 && (
                 <p className="text-center" style={{ color: "var(--muted)" }}>
                   Say hello to {active.name}!
@@ -274,35 +279,3 @@ export default function ChatDrawer({ open, onClose, myId, onChange }) {
                         color: mine ? "#fff" : "var(--ink)",
                       }}
                     >
-                      {m.body}
-                    </div>
-                  </div>
-                );
-              })}
-              <div ref={bottomRef} />
-            </div>
-
-            {error && (
-              <p className="mx-4 mb-2 rounded-full bg-rose-50 px-4 py-2 text-center text-sm text-rose-600">
-                {error}
-              </p>
-            )}
-
-            <form onSubmit={send} className="flex gap-2 border-t p-4">
-              <input
-                className="field"
-                placeholder="Type a message"
-                maxLength={500}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-              />
-              <button type="submit" disabled={sending} className="btn btn-primary btn-sm">
-                {sending ? "..." : "Send"}
-              </button>
-            </form>
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
