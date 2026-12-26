@@ -7,8 +7,6 @@ import { supabase } from "../../lib/supabase";
 import { getPhotoUrl } from "../../lib/photos";
 import { GENDERS, LOOKING_FOR, INTENTS, FOOD } from "../../lib/options";
 
-const gradient = { background: "linear-gradient(90deg, var(--brand), var(--accent))" };
-
 function labelOf(list, value) {
   return list.find((i) => i.value === value)?.label || value;
 }
@@ -30,13 +28,7 @@ function Chips({ label, items }) {
       <p className="mb-2 text-sm" style={{ color: "var(--muted)" }}>{label}</p>
       <div className="flex flex-wrap gap-2">
         {items.map((item) => (
-          <span
-            key={item}
-            className="rounded-full border px-2.5 py-0.5 text-xs"
-            style={{ borderColor: "#f0d6e0", color: "var(--muted)", background: "#fff" }}
-          >
-            {item}
-          </span>
+          <span key={item} className="tag">{item}</span>
         ))}
       </div>
     </div>
@@ -52,6 +44,8 @@ export default function ProfilePage() {
   const [photoUrl, setPhotoUrl] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState("");
+  const [contact, setContact] = useState("");
+  const [savedContact, setSavedContact] = useState(false);
   const [confirmText, setConfirmText] = useState("");
   const [deleting, setDeleting] = useState(false);
 
@@ -79,6 +73,14 @@ export default function ProfilePage() {
       return;
     }
 
+    const { data: c } = await supabase
+      .from("contact_details")
+      .select("share_contact")
+      .eq("user_id", userData.user.id)
+      .maybeSingle();
+
+    setContact(c?.share_contact || "");
+    setSavedContact(!!c?.share_contact);
     setProfile(data);
     setPhotoUrl(await getPhotoUrl(data.photo_path));
     setStatus("ready");
@@ -122,6 +124,30 @@ export default function ProfilePage() {
 
     setUploading(false);
     e.target.value = "";
+  }
+
+  async function saveContact(e) {
+    e.preventDefault();
+    setMessage("");
+    const value = contact.trim();
+
+    if (!value) {
+      await supabase.from("contact_details").delete().eq("user_id", user.id);
+      setSavedContact(false);
+      setMessage("Your contact was removed.");
+      return;
+    }
+
+    const { error } = await supabase
+      .from("contact_details")
+      .upsert({ user_id: user.id, share_contact: value, updated_at: new Date().toISOString() });
+
+    if (error) {
+      setMessage("Error: " + error.message);
+      return;
+    }
+    setSavedContact(true);
+    setMessage("Contact saved. It's shared only after you both accept in chat.");
   }
 
   async function togglePause() {
@@ -199,31 +225,32 @@ export default function ProfilePage() {
 
   return (
     <main className="fade-in mx-auto flex min-h-screen w-full max-w-md flex-col gap-6 p-6">
-      <h1 className="brand-text text-center text-3xl font-extrabold">Your profile</h1>
+      <h1 className="section-title">Your profile</h1>
 
       {message && (
-        <p className="rounded-full bg-white px-5 py-2 text-center font-semibold shadow" style={{ color: "var(--ink)" }}>
+        <p className="rounded-full bg-white px-5 py-2 text-center text-sm font-semibold shadow" style={{ color: "var(--ink)" }}>
           {message}
         </p>
       )}
 
       <div className="card flex flex-col items-center gap-4">
         {photoUrl ? (
-          <img src={photoUrl} alt="Your photo" className="h-80 w-full rounded-2xl object-cover" />
+          <div className="photo-card w-full">
+            <img src={photoUrl} alt="Your photo" className="aspect-[3/4] w-full object-cover" />
+            <div className="photo-caption">
+              <p className="text-lg font-bold">{profile.name}, {profile.age}</p>
+            </div>
+          </div>
         ) : (
           <div
-            className="flex h-80 w-full items-center justify-center rounded-2xl"
+            className="flex aspect-[3/4] w-full items-center justify-center rounded-2xl"
             style={{ background: "#fff0f5", color: "var(--muted)" }}
           >
             No photo yet
           </div>
         )}
 
-        {profile.verified && (
-          <span className="rounded-full px-4 py-1 text-sm font-bold text-white" style={gradient}>
-            ✓ Verified
-          </span>
-        )}
+        {profile.verified && <span className="tag">✓ Verified</span>}
 
         <button
           type="button"
@@ -266,6 +293,23 @@ export default function ProfilePage() {
         <Link href="/onboarding" className="btn btn-primary">Edit profile</Link>
       </div>
 
+      <form onSubmit={saveContact} className="card flex flex-col gap-3">
+        <p className="text-sm font-bold">Contact to share (optional)</p>
+        <p className="text-sm" style={{ color: "var(--muted)" }}>
+          Add an Instagram handle or similar. It's never shown on your profile. Matches can see it only after you both accept a contact exchange in chat.
+        </p>
+        <input
+          className="field"
+          placeholder="e.g. @yourhandle"
+          maxLength={100}
+          value={contact}
+          onChange={(e) => setContact(e.target.value)}
+        />
+        <button type="submit" className="btn btn-primary btn-sm">
+          {savedContact ? "Update contact" : "Save contact"}
+        </button>
+      </form>
+
       <div className="card flex flex-col gap-3">
         <p className="text-sm font-bold">Visibility</p>
         <p className="text-sm" style={{ color: "var(--muted)" }}>
@@ -293,8 +337,7 @@ export default function ProfilePage() {
           type="button"
           onClick={deleteAccount}
           disabled={deleting}
-          className="btn"
-          style={{ background: "#e11d48", color: "#fff" }}
+          className="btn btn-danger"
         >
           {deleting ? "Deleting..." : "Delete my account"}
         </button>
