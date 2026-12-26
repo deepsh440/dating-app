@@ -464,6 +464,7 @@ export default function BrowsePage() {
           <div className="grid w-full grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             {visible.map((p) => {
               const isJustLiked = lastLike && lastLike.profile.id === p.id;
+              const firstPrompt = Array.isArray(p.prompts) ? p.prompts.find((x) => x && x.prompt && x.answer) : null;
               return (
                 <div key={p.id} className="card relative flex flex-col items-center gap-2 p-3">
                   <span
@@ -490,12 +491,28 @@ export default function BrowsePage() {
 
                   <h2 className="w-full truncate text-center text-base font-bold">
                     {p.name}, {p.age}
+                    {p.profession && (
+                      <span className="font-normal" style={{ color: "var(--muted)" }}>
+                        {" "}({p.profession})
+                      </span>
+                    )}
                   </h2>
 
                   {p.city && (
                     <p className="w-full truncate text-center text-xs" style={{ color: "var(--muted)" }}>
                       {p.city}
                     </p>
+                  )}
+
+                  {firstPrompt && (
+                    <div className="w-full rounded-xl bg-pink-50 p-2 text-center">
+                      <p className="text-[11px] font-semibold" style={{ color: "var(--muted)" }}>
+                        {firstPrompt.prompt}
+                      </p>
+                      <p className="text-xs font-bold" style={{ color: "var(--ink)" }}>
+                        {firstPrompt.answer}
+                      </p>
+                    </div>
                   )}
 
                   {p.highlights.length > 0 && (
