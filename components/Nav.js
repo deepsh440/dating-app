@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 import ChatDrawer from "./ChatDrawer";
+import Logo from "./Logo";
 
 const links = [
   { label: "Browse", href: "/browse" },
@@ -57,9 +58,7 @@ export default function Nav() {
   return (
     <>
       <nav className="nav-bar">
-        <Link href="/" className="brand-text text-xl font-extrabold">
-          Dating App
-        </Link>
+        <Logo />
 
         {signedIn ? (
           <div className="flex flex-wrap items-center gap-1">

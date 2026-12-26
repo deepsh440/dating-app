@@ -43,7 +43,6 @@ export default function Home() {
         .eq("id", userData.user.id)
         .maybeSingle();
 
-      // Anyone who hasn't finished setup goes to the steps.
       if (!p || !p.gender || !p.photo_path || !p.verified) {
         router.replace("/welcome");
         return;
@@ -61,24 +60,6 @@ export default function Home() {
 
   return (
     <main className="fade-in min-h-screen">
-      <header className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-5">
-        <Link href="/" className="brand-text text-2xl font-extrabold">Dating App</Link>
-        <nav className="hidden items-center gap-6 md:flex" style={{ color: "var(--muted)" }}>
-          <a href="#how" className="font-semibold">How it works</a>
-          <a href="#features" className="font-semibold">Features</a>
-        </nav>
-        <div className="flex items-center gap-2">
-          {member ? (
-            <Link href="/browse" className="btn btn-primary btn-sm">Start browsing</Link>
-          ) : (
-            <>
-              <Link href="/login" className="btn btn-ghost btn-sm">Log in</Link>
-              <Link href="/signup" className="btn btn-primary btn-sm">Sign up</Link>
-            </>
-          )}
-        </div>
-      </header>
-
       <section className="mx-auto grid max-w-6xl items-center gap-10 px-6 py-10 md:grid-cols-2 md:py-16">
         <div className="flex flex-col gap-6 text-center md:text-left">
           <h1 className="text-4xl font-extrabold leading-tight md:text-6xl" style={{ color: "var(--ink)" }}>
