@@ -48,6 +48,7 @@ export default function ContactExchange({ myId, otherId, otherName }) {
       return false;
     }
     setMyContact(value);
+    setInputContact("");
     setEditing(false);
     return true;
   }
@@ -115,7 +116,8 @@ export default function ContactExchange({ myId, otherId, otherName }) {
   const muted = { color: "var(--muted)" };
   const ink = { color: "var(--ink)" };
 
-  function ContactForm({ label, onSubmit, submitText }) {
+  // A plain function, not a component, so the input keeps focus while typing.
+  function contactForm(label, onSubmit, submitText) {
     return (
       <div className="flex w-full flex-col gap-2">
         <p style={ink}>{label}</p>
@@ -161,7 +163,7 @@ export default function ContactExchange({ myId, otherId, otherName }) {
         <div className={box}>
           <p style={ink}>{otherName} wants to exchange contacts.</p>
           <p style={muted}>Enter your contact to accept. It's shared only once you both agree.</p>
-          <ContactForm label="Your contact" onSubmit={accept} submitText="Accept and share mine" />
+          {contactForm("Your contact", accept, "Accept and share mine")}
           {message && <p className="text-rose-600">{message}</p>}
         </div>
       );
@@ -193,7 +195,7 @@ export default function ContactExchange({ myId, otherId, otherName }) {
       <div className={box}>
         <p style={ink}>Want to exchange contacts with {otherName}?</p>
         <p style={muted}>Enter your contact. It's shared only after they accept.</p>
-        <ContactForm label="Your contact" onSubmit={sendRequest} submitText="Send request with mine" />
+        {contactForm("Your contact", sendRequest, "Send request with mine")}
         {message && <p className="text-rose-600">{message}</p>}
       </div>
     );
