@@ -279,3 +279,35 @@ export default function ChatDrawer({ open, onClose, myId, onChange }) {
                         color: mine ? "#fff" : "var(--ink)",
                       }}
                     >
+                      {m.body}
+                    </div>
+                  </div>
+                );
+              })}
+              <div ref={bottomRef} />
+            </div>
+
+            {error && (
+              <p className="mx-4 mb-2 rounded-full bg-rose-50 px-4 py-2 text-center text-sm text-rose-600">
+                {error}
+              </p>
+            )}
+
+            <form onSubmit={send} className="flex gap-2 border-t p-4">
+              <input
+                className="field"
+                placeholder="Type a message"
+                maxLength={500}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+              />
+              <button type="submit" disabled={sending} className="btn btn-primary btn-sm">
+                {sending ? "..." : "Send"}
+              </button>
+            </form>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
