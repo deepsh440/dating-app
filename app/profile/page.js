@@ -233,114 +233,122 @@ export default function ProfilePage() {
         </p>
       )}
 
-      <div className="card flex flex-col items-center gap-4">
-        {photoUrl ? (
-          <div className="photo-card w-full">
-            <img src={photoUrl} alt="Your photo" className="aspect-[3/4] w-full object-cover" />
-            <div className="photo-caption">
-              <p className="text-lg font-bold">{profile.name}, {profile.age}</p>
-            </div>
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[360px_1fr] lg:items-start lg:gap-8">
+        <div className="flex flex-col gap-6 lg:sticky lg:top-28">
+          <div className="card flex flex-col items-center gap-4">
+            {photoUrl ? (
+              <div className="photo-card w-full">
+                <img src={photoUrl} alt="Your photo" className="aspect-[3/4] w-full object-cover" />
+                <div className="photo-caption">
+                  <p className="text-lg font-bold">{profile.name}, {profile.age}</p>
+                </div>
+              </div>
+            ) : (
+              <div
+                className="flex aspect-[3/4] w-full items-center justify-center rounded-2xl"
+                style={{ background: "#fff0f5", color: "var(--muted)" }}
+              >
+                No photo yet
+              </div>
+            )}
+
+            {profile.verified && <span className="tag">✓ Verified</span>}
+
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              disabled={uploading}
+              className="btn btn-ghost btn-sm"
+            >
+              {uploading ? "Uploading..." : "Update photo"}
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handlePhoto}
+            />
           </div>
-        ) : (
-          <div
-            className="flex aspect-[3/4] w-full items-center justify-center rounded-2xl"
-            style={{ background: "#fff0f5", color: "var(--muted)" }}
-          >
-            No photo yet
+
+          <div className="card flex flex-col gap-3">
+            <p className="text-sm font-bold">Visibility</p>
+            <p className="text-sm" style={{ color: "var(--muted)" }}>
+              {profile.paused
+                ? "Your profile is paused. It's hidden from Browse and from others' matches."
+                : "Your profile is visible to matches on Browse."}
+            </p>
+            <button type="button" onClick={togglePause} className="btn btn-ghost">
+              {profile.paused ? "Make my profile visible" : "Pause my profile"}
+            </button>
           </div>
-        )}
-
-        {profile.verified && <span className="tag">✓ Verified</span>}
-
-        <button
-          type="button"
-          onClick={() => fileRef.current?.click()}
-          disabled={uploading}
-          className="btn btn-ghost btn-sm"
-        >
-          {uploading ? "Uploading..." : "Update photo"}
-        </button>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/*"
-          className="hidden"
-          onChange={handlePhoto}
-        />
-      </div>
-
-      <div className="card flex flex-col gap-4">
-        <div>
-          <h2 className="text-2xl font-bold">{profile.name}, {profile.age}</h2>
-          {profile.city && (
-            <p className="text-sm" style={{ color: "var(--muted)" }}>{profile.city}</p>
-          )}
         </div>
 
-        {profile.bio && <p>{profile.bio}</p>}
+        <div className="flex flex-col gap-6">
+          <div className="card flex flex-col gap-4">
+            <div>
+              <h2 className="text-2xl font-bold">{profile.name}, {profile.age}</h2>
+              {profile.city && (
+                <p className="text-sm" style={{ color: "var(--muted)" }}>{profile.city}</p>
+              )}
+            </div>
 
-        <Row label="I am" value={labelOf(GENDERS, profile.gender)} />
-        <Row label="Looking for" value={labelOf(LOOKING_FOR, profile.looking_for)} />
-        <Row label="I want" value={labelOf(INTENTS, profile.intent)} />
-        <Row label="Food" value={labelOf(FOOD, profile.food)} />
+            {profile.bio && <p>{profile.bio}</p>}
 
-        <Chips label="Singers" items={profile.singers} />
-        <Chips label="Music genres" items={profile.genres} />
-        <Chips label="Movie genres" items={profile.movie_genres} />
-        <Chips label="Languages" items={profile.languages} />
-        <Chips label="Interests" items={profile.interests} />
+            <Row label="I am" value={labelOf(GENDERS, profile.gender)} />
+            <Row label="Looking for" value={labelOf(LOOKING_FOR, profile.looking_for)} />
+            <Row label="I want" value={labelOf(INTENTS, profile.intent)} />
+            <Row label="Food" value={labelOf(FOOD, profile.food)} />
 
-        <Link href="/onboarding" className="btn btn-primary">Edit profile</Link>
-      </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Chips label="Singers" items={profile.singers} />
+              <Chips label="Music genres" items={profile.genres} />
+              <Chips label="Movie genres" items={profile.movie_genres} />
+              <Chips label="Languages" items={profile.languages} />
+            </div>
+            <Chips label="Interests" items={profile.interests} />
 
-      <form onSubmit={saveContact} className="card flex flex-col gap-3">
-        <p className="text-sm font-bold">Contact to share (optional)</p>
-        <p className="text-sm" style={{ color: "var(--muted)" }}>
-          Add an Instagram handle or similar. It's never shown on your profile. Matches can see it only after you both accept a contact exchange in chat.
-        </p>
-        <input
-          className="field"
-          placeholder="e.g. @yourhandle"
-          maxLength={100}
-          value={contact}
-          onChange={(e) => setContact(e.target.value)}
-        />
-        <button type="submit" className="btn btn-primary btn-sm">
-          {savedContact ? "Update contact" : "Save contact"}
-        </button>
-      </form>
+            <Link href="/onboarding" className="btn btn-primary">Edit profile</Link>
+          </div>
 
-      <div className="card flex flex-col gap-3">
-        <p className="text-sm font-bold">Visibility</p>
-        <p className="text-sm" style={{ color: "var(--muted)" }}>
-          {profile.paused
-            ? "Your profile is paused. It's hidden from Browse and from others' matches."
-            : "Your profile is visible to matches on Browse."}
-        </p>
-        <button type="button" onClick={togglePause} className="btn btn-ghost">
-          {profile.paused ? "Make my profile visible" : "Pause my profile"}
-        </button>
-      </div>
+          <form onSubmit={saveContact} className="card flex flex-col gap-3">
+            <p className="text-sm font-bold">Contact to share (optional)</p>
+            <p className="text-sm" style={{ color: "var(--muted)" }}>
+              Add an Instagram handle or similar. It's never shown on your profile. Matches can see it only after you both accept a contact exchange in chat.
+            </p>
+            <input
+              className="field"
+              placeholder="e.g. @yourhandle"
+              maxLength={100}
+              value={contact}
+              onChange={(e) => setContact(e.target.value)}
+            />
+            <button type="submit" className="btn btn-primary btn-sm">
+              {savedContact ? "Update contact" : "Save contact"}
+            </button>
+          </form>
 
-      <div className="card flex flex-col gap-3 border-2 border-rose-100">
-        <p className="text-sm font-bold text-rose-600">Delete my account</p>
-        <p className="text-sm" style={{ color: "var(--muted)" }}>
-          This permanently deletes your profile, photos, likes, matches, and messages. It can't be undone.
-        </p>
-        <input
-          className="field"
-          placeholder="Type DELETE to confirm"
-          value={confirmText}
-          onChange={(e) => setConfirmText(e.target.value)}
-        />
-        <button
-          type="button"
-          onClick={deleteAccount}
-          disabled={deleting}
-          className="btn btn-danger"
-        >
-          {deleting ? "Deleting..." : "Delete my account"}
-        </button>
+          <div className="card flex flex-col gap-3 border-2 border-rose-100">
+            <p className="text-sm font-bold text-rose-600">Delete my account</p>
+            <p className="text-sm" style={{ color: "var(--muted)" }}>
+              This permanently deletes your profile, photos, likes, matches, and messages. It can't be undone.
+            </p>
+            <input
+              className="field"
+              placeholder="Type DELETE to confirm"
+              value={confirmText}
+              onChange={(e) => setConfirmText(e.target.value)}
+            />
+            <button
+              type="button"
+              onClick={deleteAccount}
+              disabled={deleting}
+              className="btn btn-danger"
+            >
+              {deleting ? "Deleting..." : "Delete my account"}
+            </button>
+          </div>
+        </div>
       </div>
     </main>
   );

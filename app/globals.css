@@ -228,3 +228,11 @@ body {
     transform: none;
   }
 }
+@media (min-width: 1024px) {
+  main.max-w-md {
+    max-width: 960px;
+  }
+  main.max-w-md > .card {
+    width: 100%;
+  }
+}
