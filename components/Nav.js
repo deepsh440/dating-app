@@ -1,20 +1,40 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
-import { getPhotoUrl } from "../lib/photos";
+import { loadActivity, getSeenAt, markSeen } from "../lib/activity";
+import Logo from "./Logo";
 
-export default function ContactRequestPopup() {
-  const router = useRouter();
+function Badge({ count }) {
+  return (
+    <span
+      className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-xs font-bold text-white"
+      style={{ background: "linear-gradient(90deg, var(--brand), var(--accent))" }}
+    >
+      {count > 99 ? "99+" : count}
+    </span>
+  );
+}
+
+const ICON_CLASS =
+  "relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition hover:scale-110 hover:bg-pink-50";
+
+export default function Nav() {
+  const pathname = usePathname();
+  const [signedIn, setSignedIn] = useState(false);
   const [myId, setMyId] = useState(null);
-  const [request, setRequest] = useState(null);
-  // Requests the user chose "Later" on, so the popup doesn't reopen for them.
-  const dismissedRef = useRef(new Set());
+  const [unread, setUnread] = useState(0);
+  const [bell, setBell] = useState(0);
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => setMyId(data.user?.id ?? null));
+    supabase.auth.getUser().then(({ data }) => {
+      setSignedIn(!!data.user);
+      setMyId(data.user?.id ?? null);
+    });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      setSignedIn(!!session);
       setMyId(session?.user?.id ?? null);
     });
     return () => listener.subscription.unsubscribe();
@@ -22,94 +42,94 @@ export default function ContactRequestPopup() {
 
   useEffect(() => {
     if (!myId) {
-      setRequest(null);
+      setUnread(0);
+      setBell(0);
       return;
     }
-    check(myId);
-    const timer = setInterval(() => check(myId), 5000);
+    refresh(myId);
+    const timer = setInterval(() => refresh(myId), 5000);
     return () => clearInterval(timer);
-  }, [myId]);
+  }, [myId, pathname]);
 
-  async function check(me) {
-    const { data: rows } = await supabase
+  async function refresh(me) {
+    // Opening the notifications page counts likes and matches as seen.
+    if (pathname === "/notifications") markSeen();
+
+    const { count: unreadCount } = await supabase
+      .from("messages")
+      .select("id", { count: "exact", head: true })
+      .eq("to_id", me)
+      .is("read_at", null);
+    setUnread(unreadCount || 0);
+
+    // Contact requests waiting for an answer stay counted until they're answered.
+    const { count: pendingCount } = await supabase
       .from("contact_requests")
-      .select("requester_id, created_at")
+      .select("requester_id", { count: "exact", head: true })
       .eq("target_id", me)
-      .eq("status", "pending")
-      .order("created_at", { ascending: false });
+      .eq("status", "pending");
 
-    const next = (rows || []).find(
-      (r) => !dismissedRef.current.has(`${r.requester_id}:${r.created_at}`)
-    );
-    if (!next) {
-      setRequest(null);
-      return;
+    let activity = 0;
+    try {
+      const items = await loadActivity(me);
+      const seen = getSeenAt();
+      activity = items.filter((i) => new Date(i.at).getTime() > seen).length;
+    } catch {
+      activity = 0;
     }
 
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("id, name, photo_path")
-      .eq("id", next.requester_id)
-      .maybeSingle();
-
-    if (!profile) {
-      setRequest(null);
-      return;
-    }
-
-    const photoUrl = await getPhotoUrl(profile.photo_path);
-    setRequest({
-      key: `${next.requester_id}:${next.created_at}`,
-      id: profile.id,
-      name: profile.name,
-      photoUrl,
-    });
+    setBell(activity + (pendingCount || 0));
   }
 
-  function dismiss() {
-    if (request) dismissedRef.current.add(request.key);
-    setRequest(null);
+  async function logout() {
+    await supabase.auth.signOut();
+    window.location.href = "/";
   }
-
-  function respond() {
-    const id = request.id;
-    dismiss();
-    router.push(`/chat/${id}`);
-  }
-
-  if (!request) return null;
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-6">
-      <div className="fade-in flex w-full max-w-sm flex-col items-center gap-5 rounded-3xl bg-white p-6 text-center shadow-2xl">
-        <p className="brand-text text-2xl font-extrabold">Contact request</p>
+    <nav className="nav-bar">
+      <Logo />
 
-        {request.photoUrl ? (
-          <img
-            src={request.photoUrl}
-            alt={request.name}
-            className="h-24 w-24 rounded-full object-cover shadow-lg"
-          />
-        ) : (
-          <div className="h-24 w-24 rounded-full bg-pink-100" />
-        )}
+      {signedIn ? (
+        <section className="flex shrink-0 items-center gap-1">
+          <Link
+            href="/chat"
+            aria-label="Messages"
+            className={ICON_CLASS}
+            style={{ color: "var(--brand-dark)" }}
+          >
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">
+              <path d="M12 3C6.5 3 2 6.9 2 11.7c0 2.6 1.3 4.9 3.4 6.5V22l3.1-1.7c1 .3 2.1.4 3.5.4 5.5 0 10-3.9 10-8.7S17.5 3 12 3z" />
+            </svg>
+            {unread > 0 && <Badge count={unread} />}
+          </Link>
 
-        <p className="font-semibold" style={{ color: "var(--ink)" }}>
-          {request.name} wants to exchange contacts with you.
-        </p>
-        <p className="text-sm" style={{ color: "var(--muted)" }}>
-          Your contact stays private until you both agree.
-        </p>
+          <Link
+            href="/notifications"
+            aria-label="Notifications"
+            className={ICON_CLASS}
+            style={{ color: "var(--brand-dark)" }}
+          >
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">
+              <path d="M12 22a2.5 2.5 0 0 0 2.5-2.5h-5A2.5 2.5 0 0 0 12 22zm7-6.5V10a7 7 0 0 0-5.5-6.84V2.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 10v5.5L3 17.5V19h18v-1.5l-2-2z" />
+            </svg>
+            {bell > 0 && <Badge count={bell} />}
+          </Link>
 
-        <div className="flex w-full flex-col gap-2">
-          <button type="button" onClick={respond} className="btn btn-primary">
-            Respond now
+          <button onClick={logout} className="btn btn-ghost btn-sm ml-1 shrink-0">
+            Log out
           </button>
-          <button type="button" onClick={dismiss} className="btn btn-ghost">
-            Later
-          </button>
-        </div>
-      </div>
-    </div>
+        </section>
+      ) : (
+        <section className="flex shrink-0 items-center gap-2">
+          <Link href="/login" className="btn btn-ghost btn-sm">
+            Log in
+          </Link>
+          <Link href="/signup" className="btn btn-primary btn-sm">
+            Sign up
+          </Link>
+        </section>
+      )}
+    </nav>
   );
 }
