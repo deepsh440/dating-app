@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
+import { PROMPTS } from "../../lib/prompts";
 import {
   GENDERS,
   LOOKING_FOR,
@@ -15,7 +16,9 @@ import {
   FOOD,
 } from "../../lib/options";
 
-const TOTAL_STEPS = 5;
+const TOTAL_STEPS = 6;
+const SLOTS = 3;
+const MAX_ANSWER = 150;
 
 const emptyForm = {
   name: "",
@@ -49,6 +52,28 @@ function Chip({ selected, onClick, children }) {
       {children}
     </button>
   );
+}
+
+function slotsFrom(saved) {
+  const list = Array.isArray(saved) ? saved : [];
+  return Array.from({ length: SLOTS }, (_, i) => ({
+    prompt: list[i]?.prompt || "",
+    answer: list[i]?.answer || "",
+  }));
+}
+
+function cleanPrompts(slots) {
+  return slots
+    .filter((s) => s.prompt && s.answer.trim())
+    .map((s) => ({ prompt: s.prompt, answer: s.answer.trim() }));
+}
+
+// Prompts are optional, but a half-filled one is not allowed.
+function promptProblem(slots) {
+  const partial = slots.some(
+    (s) => (s.prompt && !s.answer.trim()) || (!s.prompt && s.answer.trim())
+  );
+  return partial ? "Each prompt needs both a question and an answer, or leave it empty." : "";
 }
 
 function validateStep(form, step) {
@@ -85,6 +110,8 @@ export default function OnboardingPage() {
   const [isEditing, setIsEditing] = useState(false);
   const [step, setStep] = useState(1);
   const [form, setForm] = useState(emptyForm);
+  const [promptSlots, setPromptSlots] = useState(slotsFrom([]));
+  const [savedPrompts, setSavedPrompts] = useState([]);
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -121,6 +148,9 @@ export default function OnboardingPage() {
           interests: profile.interests || [],
           bio: profile.bio || "",
         });
+        const existing = Array.isArray(profile.prompts) ? profile.prompts : [];
+        setSavedPrompts(existing);
+        setPromptSlots(slotsFrom(existing));
       }
       setLoaded(true);
     }
@@ -143,6 +173,12 @@ export default function OnboardingPage() {
     });
   }
 
+  function updateSlot(i, field, value) {
+    setPromptSlots((prev) =>
+      prev.map((s, idx) => (idx === i ? { ...s, [field]: value } : s))
+    );
+  }
+
   function next() {
     const problem = validateStep(form, step);
     if (problem) {
@@ -158,8 +194,10 @@ export default function OnboardingPage() {
     setStep((s) => Math.max(1, s - 1));
   }
 
-  async function finish() {
-    for (let s = 1; s <= TOTAL_STEPS; s++) {
+  // skipPrompts: finish without changing prompts. New accounts keep none,
+  // and existing accounts keep what they already have.
+  async function finish(skipPrompts) {
+    for (let s = 1; s <= 5; s++) {
       const problem = validateStep(form, s);
       if (problem) {
         setStep(s);
@@ -167,6 +205,15 @@ export default function OnboardingPage() {
         return;
       }
     }
+
+    const problem = skipPrompts ? "" : promptProblem(promptSlots);
+    if (problem) {
+      setStep(6);
+      setMessage(problem);
+      return;
+    }
+
+    const prompts = skipPrompts ? savedPrompts : cleanPrompts(promptSlots);
 
     setSaving(true);
     setMessage("");
@@ -187,6 +234,7 @@ export default function OnboardingPage() {
       food: form.food,
       interests: form.interests,
       bio: form.bio.trim(),
+      prompts,
     });
 
     setSaving(false);
@@ -405,6 +453,43 @@ export default function OnboardingPage() {
             />
           </>
         )}
+
+        {step === 6 && (
+          <>
+            <h1 className="section-title">Add prompts</h1>
+            <p className="text-center text-sm" style={{ color: "var(--muted)" }}>
+              Prompts give people something to reply to. This step is optional. Skip it now and add them later from your profile.
+            </p>
+            {promptSlots.map((s, i) => {
+              const taken = promptSlots
+                .filter((x, idx) => idx !== i && x.prompt)
+                .map((x) => x.prompt);
+              const options = PROMPTS.filter((p) => !taken.includes(p));
+              return (
+                <div key={i} className="flex flex-col gap-2">
+                  <select
+                    className="field"
+                    value={s.prompt}
+                    onChange={(e) => updateSlot(i, "prompt", e.target.value)}
+                  >
+                    <option value="">Choose a prompt (optional)</option>
+                    {options.map((p) => (
+                      <option key={p} value={p}>{p}</option>
+                    ))}
+                  </select>
+                  <textarea
+                    className="field"
+                    rows={2}
+                    maxLength={MAX_ANSWER}
+                    placeholder="Your answer"
+                    value={s.answer}
+                    onChange={(e) => updateSlot(i, "answer", e.target.value)}
+                  />
+                </div>
+              );
+            })}
+          </>
+        )}
       </div>
 
       {message && (
@@ -421,19 +506,30 @@ export default function OnboardingPage() {
         ) : (
           <span />
         )}
+
         {step < TOTAL_STEPS ? (
           <button type="button" className="btn btn-primary" onClick={next}>
             Next
           </button>
         ) : (
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={finish}
-            disabled={saving}
-          >
-            {saving ? "Saving..." : isEditing ? "Save changes" : "Finish"}
-          </button>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => finish(true)}
+              disabled={saving}
+            >
+              {isEditing ? "Save without prompts" : "Skip for now"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => finish(false)}
+              disabled={saving}
+            >
+              {saving ? "Saving..." : isEditing ? "Save changes" : "Finish"}
+            </button>
+          </div>
         )}
       </div>
     </main>
