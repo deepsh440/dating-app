@@ -27,20 +27,17 @@ export default function BottomNav() {
   if (!signedIn) return null;
 
   return (
-    <nav
-      className="fixed inset-x-0 bottom-0 z-40 flex items-stretch justify-around border-t bg-white/95 shadow-[0_-6px_20px_rgba(168,85,247,0.12)] backdrop-blur"
-      style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
-    >
+    <nav className="fixed bottom-3 left-1/2 z-40 flex w-[min(90vw,360px)] -translate-x-1/2 items-stretch justify-around rounded-2xl border bg-white/95 shadow-lg backdrop-blur">
       {ITEMS.map((item) => {
         const active = pathname === item.href || pathname.startsWith(item.href + "/");
         return (
           <Link
             key={item.href}
             href={item.href}
-            className="flex flex-1 flex-col items-center gap-1 py-2 text-xs font-semibold"
+            className="flex flex-1 flex-col items-center gap-0.5 py-1.5 text-[11px] font-semibold"
             style={{ color: active ? "var(--brand-dark)" : "var(--muted)" }}
           >
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d={item.icon} />
             </svg>
             {item.label}

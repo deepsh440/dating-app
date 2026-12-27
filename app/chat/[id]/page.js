@@ -238,15 +238,16 @@ export default function ConversationPage() {
   }
 
   return (
-    <main className="fade-in mx-auto flex h-[calc(100dvh-11rem)] w-full max-w-2xl flex-col gap-3 overflow-hidden px-3 pt-3 md:h-[calc(100dvh-6.5rem)]">
+    <main className="fade-in mx-auto flex h-[calc(100dvh-13rem)] w-full max-w-2xl flex-col gap-3 overflow-hidden px-3 pt-3 md:h-[calc(100dvh-8.5rem)]">
       <div className="card relative flex shrink-0 items-center gap-3 p-3">
-        <button type="button" onClick={() => router.push("/chat")} className="btn btn-ghost btn-sm">
-          Back
-        </button>
         {other.photoUrl && (
           <img src={other.photoUrl} alt={other.name} className="h-10 w-10 shrink-0 rounded-full object-cover" />
         )}
         <h1 className="min-w-0 flex-1 truncate text-lg font-bold">{other.name}</h1>
+
+        <button type="button" onClick={() => router.push("/chat")} className="btn btn-ghost btn-sm">
+          Back
+        </button>
 
         <button
           type="button"
