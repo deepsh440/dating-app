@@ -61,7 +61,7 @@ export default function ContactExchange({ myId, otherId, otherName }) {
     setBusy(true);
     setMessage("");
 
-    if (!info?.myContact) {
+    if (!info?.myContact || editing) {
       const saved = await saveContact();
       if (!saved) {
         setBusy(false);
@@ -85,6 +85,7 @@ export default function ContactExchange({ myId, otherId, otherName }) {
     await load();
   }
 
+  // Accept saves a contact first if needed. Decline never needs one.
   async function respond(accept) {
     setBusy(true);
     setMessage("");
@@ -142,7 +143,7 @@ export default function ContactExchange({ myId, otherId, otherName }) {
 
         {needsContact ? (
           <>
-            <p style={MUTED}>Enter your contact to accept. It's shared only once you both agree.</p>
+            <p style={MUTED}>To accept, add your contact. It's shared only once you both agree.</p>
             <input
               className="field"
               placeholder="e.g. @yourhandle"
@@ -150,46 +151,39 @@ export default function ContactExchange({ myId, otherId, otherName }) {
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
             />
-            <button
-              type="button"
-              onClick={() => respond(true)}
-              disabled={busy}
-              className="btn btn-primary btn-sm w-full"
-            >
-              {busy ? "Saving..." : "Accept and share mine"}
-            </button>
-            {editing && (
-              <button type="button" onClick={() => setEditing(false)} className="btn btn-ghost btn-sm">
-                Cancel
-              </button>
-            )}
           </>
         ) : (
-          <>
-            <p style={MUTED}>Your contact: {myContact}</p>
-            <div className="flex flex-wrap justify-center gap-2">
-              <button
-                type="button"
-                onClick={() => respond(true)}
-                disabled={busy}
-                className="btn btn-primary btn-sm"
-              >
-                Accept
-              </button>
-              <button
-                type="button"
-                onClick={() => respond(false)}
-                disabled={busy}
-                className="btn btn-ghost btn-sm"
-              >
-                Decline
-              </button>
-              <button type="button" onClick={startEditing} className="btn btn-ghost btn-sm">
-                Change contact
-              </button>
-            </div>
-          </>
+          <p style={MUTED}>Your contact: {myContact}</p>
         )}
+
+        <div className="flex w-full flex-col gap-2">
+          <button
+            type="button"
+            onClick={() => respond(true)}
+            disabled={busy}
+            className="btn btn-primary btn-sm w-full"
+          >
+            {busy ? "Saving..." : needsContact ? "Accept and share mine" : "Accept"}
+          </button>
+          <button
+            type="button"
+            onClick={() => respond(false)}
+            disabled={busy}
+            className="btn btn-ghost btn-sm w-full"
+          >
+            Decline
+          </button>
+          {!needsContact && (
+            <button type="button" onClick={startEditing} className="btn btn-ghost btn-sm w-full">
+              Change contact
+            </button>
+          )}
+          {editing && (
+            <button type="button" onClick={() => setEditing(false)} className="btn btn-ghost btn-sm w-full">
+              Cancel
+            </button>
+          )}
+        </div>
         {notice}
       </div>
     );
