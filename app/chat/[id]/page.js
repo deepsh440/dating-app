@@ -32,6 +32,8 @@ export default function ConversationPage() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [contactOpen, setContactOpen] = useState(false);
+  const [incoming, setIncoming] = useState(false);
+  const autoOpened = useRef(false);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuStep, setMenuStep] = useState("menu");
@@ -48,7 +50,11 @@ export default function ConversationPage() {
   useEffect(() => {
     if (status !== "ready" || !myId) return;
     loadMessages(myId);
-    const timer = setInterval(() => loadMessages(myId), 3000);
+    checkIncoming(myId);
+    const timer = setInterval(() => {
+      loadMessages(myId);
+      checkIncoming(myId);
+    }, 3000);
     return () => clearInterval(timer);
   }, [status, myId]);
 
@@ -95,6 +101,26 @@ export default function ConversationPage() {
     setMyId(me);
     setOther({ ...profile, photoUrl });
     setStatus("ready");
+  }
+
+  // Checks whether this person has sent a contact request that is waiting for you.
+  async function checkIncoming(me) {
+    const { data } = await supabase
+      .from("contact_requests")
+      .select("status")
+      .eq("requester_id", otherId)
+      .eq("target_id", me)
+      .eq("status", "pending")
+      .maybeSingle();
+
+    const waiting = !!data;
+    setIncoming(waiting);
+
+    // Open the bar once, so a request is never missed. You can still hide it afterwards.
+    if (waiting && !autoOpened.current) {
+      autoOpened.current = true;
+      setContactOpen(true);
+    }
   }
 
   async function loadMessages(me) {
@@ -237,6 +263,18 @@ export default function ConversationPage() {
     );
   }
 
+  const barLabel = incoming
+    ? `${other.name} wants to exchange contacts. Respond`
+    : contactOpen
+    ? "Hide contact exchange"
+    : "Wanna exchange contacts? Send request";
+
+  const barStyle = incoming
+    ? { background: "linear-gradient(90deg, #f59e0b, #f97316)" }
+    : contactOpen
+    ? { background: "linear-gradient(90deg, #0ea5e9, #14b8a6)" }
+    : { background: "linear-gradient(90deg, #14b8a6, #0ea5e9)" };
+
   return (
     <main className="fade-in mx-auto flex h-[calc(100dvh-13rem)] w-full max-w-2xl flex-col gap-3 overflow-hidden px-3 pt-3 md:h-[calc(100dvh-8.5rem)]">
       <div className="card relative flex shrink-0 items-center gap-3 p-3">
@@ -335,13 +373,9 @@ export default function ConversationPage() {
           type="button"
           onClick={() => setContactOpen((o) => !o)}
           className="flex w-full items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-bold text-white shadow-md transition hover:scale-[1.01]"
-          style={{
-            background: contactOpen
-              ? "linear-gradient(90deg, #0ea5e9, #14b8a6)"
-              : "linear-gradient(90deg, #14b8a6, #0ea5e9)",
-          }}
+          style={barStyle}
         >
-          {contactOpen ? "Hide contact exchange" : "Wanna exchange contacts? Send request"}
+          {barLabel}
         </button>
         {contactOpen && (
           <div className="mt-2 max-h-56 overflow-y-auto">
