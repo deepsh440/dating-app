@@ -116,7 +116,7 @@ export default function ConversationPage() {
     const waiting = !!data;
     setIncoming(waiting);
 
-    // Open the bar once, so a request is never missed. You can still hide it afterwards.
+    // Open the bar once when a request arrives, so it's never missed.
     if (waiting && !autoOpened.current) {
       autoOpened.current = true;
       setContactOpen(true);
@@ -173,6 +173,10 @@ export default function ConversationPage() {
     }
 
     setText("");
+    // A reply quote applies to one message only, so remove it from the address.
+    if (quotePrompt || quoteAnswer) {
+      router.replace(`/chat/${otherId}`);
+    }
     loadMessages(myId);
   }
 
@@ -275,6 +279,15 @@ export default function ConversationPage() {
     ? { background: "linear-gradient(90deg, #0ea5e9, #14b8a6)" }
     : { background: "linear-gradient(90deg, #14b8a6, #0ea5e9)" };
 
+  // A waiting request always opens the box, so the bar never looks unresponsive.
+  function onBarClick() {
+    if (incoming) {
+      setContactOpen(true);
+    } else {
+      setContactOpen((o) => !o);
+    }
+  }
+
   return (
     <main className="fade-in mx-auto flex h-[calc(100dvh-13rem)] w-full max-w-2xl flex-col gap-3 overflow-hidden px-3 pt-3 md:h-[calc(100dvh-8.5rem)]">
       <div className="card relative flex shrink-0 items-center gap-3 p-3">
@@ -371,7 +384,7 @@ export default function ConversationPage() {
       <div className="shrink-0">
         <button
           type="button"
-          onClick={() => setContactOpen((o) => !o)}
+          onClick={onBarClick}
           className="flex w-full items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-bold text-white shadow-md transition hover:scale-[1.01]"
           style={barStyle}
         >

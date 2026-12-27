@@ -3,10 +3,19 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 
+const BOX = "flex flex-col items-center gap-2 rounded-2xl bg-pink-50 p-3 text-center text-sm";
+const MUTED = { color: "var(--muted)" };
+const INK = { color: "var(--ink)" };
+
+function reasonText(reason, name) {
+  if (reason === "incoming") return `${name} already sent you a request. Respond to it first.`;
+  if (reason === "already") return "You're already exchanging contacts.";
+  return "Something went wrong. Please try again.";
+}
+
 export default function ContactExchange({ myId, otherId, otherName }) {
-  const [exchange, setExchange] = useState(null);
-  const [myContact, setMyContact] = useState("");
-  const [inputContact, setInputContact] = useState("");
+  const [info, setInfo] = useState(null);
+  const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -14,41 +23,35 @@ export default function ContactExchange({ myId, otherId, otherName }) {
   useEffect(() => {
     if (!myId || !otherId) return;
     load();
-    const timer = setInterval(load, 5000);
+    const timer = setInterval(load, 4000);
     return () => clearInterval(timer);
   }, [myId, otherId]);
 
   async function load() {
-    const { data } = await supabase.rpc("get_exchange", { other: otherId });
-    setExchange(data || { status: "none" });
-
-    const { data: mine } = await supabase
-      .from("exchange_contacts")
-      .select("contact")
-      .eq("owner_id", myId)
-      .eq("other_id", otherId)
-      .maybeSingle();
-    setMyContact(mine?.contact || "");
+    const { data, error } = await supabase.rpc("get_exchange", { other: otherId });
+    if (error) {
+      setMessage(error.message);
+      return;
+    }
+    setInfo(data || {});
   }
 
-  async function saveMyContact() {
-    const value = inputContact.trim();
+  // Saves the signed-in user's own contact. Returns true when saved.
+  async function saveContact() {
+    const value = draft.trim();
     if (value.length < 2) {
       setMessage("Enter your contact, such as an Instagram handle.");
       return false;
     }
-    const { error } = await supabase
-      .from("exchange_contacts")
-      .upsert(
-        { owner_id: myId, other_id: otherId, contact: value, updated_at: new Date().toISOString() },
-        { onConflict: "owner_id,other_id" }
-      );
+    const { error } = await supabase.rpc("save_exchange_contact", {
+      other: otherId,
+      my_contact: value,
+    });
     if (error) {
       setMessage(error.message);
       return false;
     }
-    setMyContact(value);
-    setInputContact("");
+    setDraft("");
     setEditing(false);
     return true;
   }
@@ -56,160 +59,216 @@ export default function ContactExchange({ myId, otherId, otherName }) {
   async function sendRequest() {
     setBusy(true);
     setMessage("");
-    if (!myContact) {
-      const ok = await saveMyContact();
-      if (!ok) {
+
+    if (!info?.myContact) {
+      const saved = await saveContact();
+      if (!saved) {
         setBusy(false);
         return;
       }
     }
-    const { error } = await supabase
-      .from("contact_requests")
-      .upsert(
-        { requester_id: myId, target_id: otherId, status: "pending" },
-        { onConflict: "requester_id,target_id" }
-      );
+
+    const { data, error } = await supabase.rpc("send_contact_request", {
+      target_user: otherId,
+    });
     setBusy(false);
-    if (error) setMessage(error.message);
-    load();
+
+    if (error) {
+      setMessage(error.message);
+      return;
+    }
+    if (data && data.ok === false) {
+      setMessage(reasonText(data.reason, otherName));
+      return;
+    }
+    await load();
   }
 
-  async function accept() {
+  async function respond(accept) {
     setBusy(true);
     setMessage("");
-    if (!myContact) {
-      const ok = await saveMyContact();
-      if (!ok) {
+
+    if (accept && (!info?.myContact || editing)) {
+      const saved = await saveContact();
+      if (!saved) {
         setBusy(false);
         return;
       }
     }
-    const { error } = await supabase
-      .from("contact_requests")
-      .update({ status: "accepted" })
-      .eq("requester_id", otherId)
-      .eq("target_id", myId);
+
+    const { error } = await supabase.rpc("respond_contact_request", {
+      requester_user: otherId,
+      accept_it: accept,
+    });
     setBusy(false);
-    if (error) setMessage(error.message);
-    load();
+
+    if (error) {
+      setMessage(error.message);
+      return;
+    }
+    await load();
   }
 
-  async function decline() {
-    setBusy(true);
+  function startEditing() {
+    setDraft(info?.myContact || "");
+    setEditing(true);
     setMessage("");
-    const { error } = await supabase
-      .from("contact_requests")
-      .update({ status: "declined" })
-      .eq("requester_id", otherId)
-      .eq("target_id", myId);
-    setBusy(false);
-    if (error) setMessage(error.message);
-    load();
   }
 
-  if (!exchange) return null;
+  if (!info) return null;
 
-  const status = exchange.status;
-  const iAmRequester = exchange.iAmRequester;
+  const { mine, theirs, myContact, theirContact } = info;
+  const needsContact = !myContact || editing;
+  const notice = message ? <p className="text-rose-600">{message}</p> : null;
 
-  const box = "flex flex-col items-center gap-2 rounded-2xl bg-pink-50 p-3 text-center text-sm";
-  const muted = { color: "var(--muted)" };
-  const ink = { color: "var(--ink)" };
-
-  // A plain function, not a component, so the input keeps focus while typing.
-  function contactForm(label, onSubmit, submitText) {
+  if (mine === "accepted" || theirs === "accepted") {
     return (
-      <div className="flex w-full flex-col gap-2">
-        <p style={ink}>{label}</p>
-        <input
-          className="field"
-          placeholder="e.g. @yourhandle"
-          maxLength={100}
-          value={inputContact}
-          onChange={(e) => setInputContact(e.target.value)}
-        />
-        <button onClick={onSubmit} disabled={busy} className="btn btn-primary btn-sm">
-          {submitText}
-        </button>
-      </div>
-    );
-  }
-
-  if (status === "accepted") {
-    return (
-      <div className={box} style={ink}>
+      <div className={BOX} style={INK}>
         <p className="font-bold">Contacts exchanged</p>
-        <p className="break-all font-semibold text-pink-600">{exchange.shared || "Contact not shared yet"}</p>
-        <p style={muted}>Your contact: {myContact}</p>
-        {message && <p className="text-rose-600">{message}</p>}
+        <p className="break-all font-semibold text-pink-600">
+          {theirContact || "Their contact is not available yet"}
+        </p>
+        <p style={MUTED}>Your contact: {myContact}</p>
       </div>
     );
   }
 
-  if (status === "pending" && iAmRequester) {
+  if (theirs === "pending") {
     return (
-      <div className={box} style={muted}>
+      <div className={BOX} style={INK}>
+        <p>{otherName} wants to exchange contacts with you.</p>
+        <p style={MUTED}>Their contact stays hidden until you accept.</p>
+
+        {needsContact ? (
+          <>
+            <p style={MUTED}>Enter your contact to accept. It's shared only once you both agree.</p>
+            <input
+              className="field"
+              placeholder="e.g. @yourhandle"
+              maxLength={100}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+            />
+            <button
+              type="button"
+              onClick={() => respond(true)}
+              disabled={busy}
+              className="btn btn-primary btn-sm w-full"
+            >
+              {busy ? "Saving..." : "Accept and share mine"}
+            </button>
+            {editing && (
+              <button type="button" onClick={() => setEditing(false)} className="btn btn-ghost btn-sm">
+                Cancel
+              </button>
+            )}
+          </>
+        ) : (
+          <>
+            <p style={MUTED}>Your contact: {myContact}</p>
+            <div className="flex flex-wrap justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => respond(true)}
+                disabled={busy}
+                className="btn btn-primary btn-sm"
+              >
+                Accept
+              </button>
+              <button
+                type="button"
+                onClick={() => respond(false)}
+                disabled={busy}
+                className="btn btn-ghost btn-sm"
+              >
+                Decline
+              </button>
+              <button type="button" onClick={startEditing} className="btn btn-ghost btn-sm">
+                Change contact
+              </button>
+            </div>
+          </>
+        )}
+        {notice}
+      </div>
+    );
+  }
+
+  if (mine === "pending") {
+    return (
+      <div className={BOX} style={MUTED}>
         <p>Waiting for {otherName} to accept.</p>
-        <p style={ink}>Your contact: {myContact || "not set"}</p>
+        <p style={INK}>Your contact: {myContact}</p>
         <p>Their contact is shown here after they accept.</p>
-        {message && <p className="text-rose-600">{message}</p>}
+        {notice}
       </div>
     );
   }
 
-  if (status === "pending" && !iAmRequester) {
-    if (!myContact || editing) {
-      return (
-        <div className={box}>
-          <p style={ink}>{otherName} wants to exchange contacts.</p>
-          <p style={muted}>Enter your contact to accept. It's shared only once you both agree.</p>
-          {contactForm("Your contact", accept, "Accept and share mine")}
-          {message && <p className="text-rose-600">{message}</p>}
-        </div>
-      );
-    }
+  if (mine === "declined") {
     return (
-      <div className={box} style={ink}>
-        <p>{otherName} wants to exchange contacts.</p>
-        <p style={muted}>Your contact: {myContact}</p>
-        <div className="flex justify-center gap-2">
-          <button onClick={accept} disabled={busy} className="btn btn-primary btn-sm">Accept</button>
-          <button onClick={decline} disabled={busy} className="btn btn-ghost btn-sm">Decline</button>
-          <button onClick={() => setEditing(true)} className="btn btn-ghost btn-sm">Change contact</button>
-        </div>
-        {message && <p className="text-rose-600">{message}</p>}
-      </div>
-    );
-  }
-
-  if (status === "declined" && iAmRequester) {
-    return (
-      <div className={box} style={muted}>
+      <div className={BOX} style={MUTED}>
         <p>{otherName} isn't ready to exchange contacts right now.</p>
-      </div>
-    );
-  }
-
-  if (!myContact || editing) {
-    return (
-      <div className={box}>
-        <p style={ink}>Want to exchange contacts with {otherName}?</p>
-        <p style={muted}>Enter your contact. It's shared only after they accept.</p>
-        {contactForm("Your contact", sendRequest, "Send request with mine")}
-        {message && <p className="text-rose-600">{message}</p>}
+        <button
+          type="button"
+          onClick={sendRequest}
+          disabled={busy}
+          className="btn btn-ghost btn-sm"
+        >
+          Ask again
+        </button>
+        {notice}
       </div>
     );
   }
 
   return (
-    <div className={box} style={ink}>
+    <div className={BOX} style={INK}>
       <p>Want to exchange contacts with {otherName}?</p>
-      <p style={muted}>Your contact: {myContact}</p>
-      <div className="flex justify-center gap-2">
-        <button onClick={sendRequest} disabled={busy} className="btn btn-primary btn-sm">Send request</button>
-        <button onClick={() => setEditing(true)} className="btn btn-ghost btn-sm">Change contact</button>
-      </div>
-      {message && <p className="text-rose-600">{message}</p>}
+
+      {needsContact ? (
+        <>
+          <p style={MUTED}>Enter your contact. It's shared only after they accept.</p>
+          <input
+            className="field"
+            placeholder="e.g. @yourhandle"
+            maxLength={100}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+          />
+          <button
+            type="button"
+            onClick={sendRequest}
+            disabled={busy}
+            className="btn btn-primary btn-sm w-full"
+          >
+            {busy ? "Sending..." : "Send request with mine"}
+          </button>
+          {editing && (
+            <button type="button" onClick={() => setEditing(false)} className="btn btn-ghost btn-sm">
+              Cancel
+            </button>
+          )}
+        </>
+      ) : (
+        <>
+          <p style={MUTED}>Your contact: {myContact}</p>
+          <div className="flex flex-wrap justify-center gap-2">
+            <button
+              type="button"
+              onClick={sendRequest}
+              disabled={busy}
+              className="btn btn-primary btn-sm"
+            >
+              Send request
+            </button>
+            <button type="button" onClick={startEditing} className="btn btn-ghost btn-sm">
+              Change contact
+            </button>
+          </div>
+        </>
+      )}
+      {notice}
     </div>
   );
 }
