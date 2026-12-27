@@ -31,6 +31,7 @@ export default function ConversationPage() {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const [contactOpen, setContactOpen] = useState(false);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuStep, setMenuStep] = useState("menu");
@@ -38,7 +39,7 @@ export default function ConversationPage() {
   const [menuError, setMenuError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const bottomRef = useRef(null);
+  const listRef = useRef(null);
 
   useEffect(() => {
     init();
@@ -51,8 +52,10 @@ export default function ConversationPage() {
     return () => clearInterval(timer);
   }, [status, myId]);
 
+  // Scroll only the message box, never the whole page.
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    const box = listRef.current;
+    if (box) box.scrollTop = box.scrollHeight;
   }, [messages]);
 
   async function init() {
@@ -235,8 +238,8 @@ export default function ConversationPage() {
   }
 
   return (
-    <main className="fade-in mx-auto flex min-h-screen w-full max-w-2xl flex-col gap-4 px-3 py-4">
-      <div className="card relative flex items-center gap-3 p-3">
+    <main className="fade-in mx-auto flex h-[calc(100dvh-11rem)] w-full max-w-2xl flex-col gap-3 overflow-hidden px-3 pt-3 md:h-[calc(100dvh-6.5rem)]">
+      <div className="card relative flex shrink-0 items-center gap-3 p-3">
         <button type="button" onClick={() => router.push("/chat")} className="btn btn-ghost btn-sm">
           Back
         </button>
@@ -260,11 +263,7 @@ export default function ConversationPage() {
           <div className="card fade-in absolute right-3 top-full z-30 mt-2 flex w-72 flex-col gap-3 p-4 text-left">
             {menuStep === "menu" && (
               <>
-                <button
-                  type="button"
-                  onClick={() => setMenuStep("unmatch")}
-                  className="btn btn-ghost w-full"
-                >
+                <button type="button" onClick={() => setMenuStep("unmatch")} className="btn btn-ghost w-full">
                   Unmatch
                 </button>
                 <button
@@ -291,12 +290,7 @@ export default function ConversationPage() {
                   <button type="button" onClick={() => setMenuStep("menu")} className="btn btn-ghost btn-sm flex-1">
                     Back
                   </button>
-                  <button
-                    type="button"
-                    onClick={doUnmatch}
-                    disabled={busy}
-                    className="btn btn-primary btn-sm flex-1"
-                  >
+                  <button type="button" onClick={doUnmatch} disabled={busy} className="btn btn-primary btn-sm flex-1">
                     {busy ? "Unmatching..." : "Confirm unmatch"}
                   </button>
                 </div>
@@ -335,11 +329,27 @@ export default function ConversationPage() {
         )}
       </div>
 
-      <ContactExchange myId={myId} otherId={otherId} otherName={other.name} />
+      <div className="shrink-0">
+        <button
+          type="button"
+          onClick={() => setContactOpen((o) => !o)}
+          className="btn btn-ghost btn-sm w-full"
+        >
+          {contactOpen ? "Hide contact exchange" : "Contact exchange"}
+        </button>
+        {contactOpen && (
+          <div className="mt-2 max-h-56 overflow-y-auto">
+            <ContactExchange myId={myId} otherId={otherId} otherName={other.name} />
+          </div>
+        )}
+      </div>
 
-      <section className="flex flex-col gap-3">
+      <section
+        ref={listRef}
+        className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto rounded-2xl bg-white/60 p-3"
+      >
         {messages.length === 0 && (
-          <p className="text-center" style={{ color: "var(--muted)" }}>
+          <p className="my-auto text-center" style={{ color: "var(--muted)" }}>
             Say hello to {other.name}!
           </p>
         )}
@@ -374,17 +384,16 @@ export default function ConversationPage() {
             </div>
           );
         })}
-        <div ref={bottomRef} />
       </section>
 
       {error && (
-        <p className="rounded-full bg-rose-50 px-4 py-2 text-center text-sm text-rose-600">
+        <p className="shrink-0 rounded-full bg-rose-50 px-4 py-2 text-center text-sm text-rose-600">
           {error}
         </p>
       )}
 
       {quotePrompt && quoteAnswer && (
-        <div className="flex items-start justify-between gap-2 rounded-2xl bg-pink-50 p-3 text-xs">
+        <div className="flex shrink-0 items-start justify-between gap-2 rounded-2xl bg-pink-50 p-3 text-xs">
           <div className="min-w-0">
             <p className="font-semibold" style={{ color: "var(--muted)" }}>
               Replying to: {quotePrompt}
@@ -404,7 +413,7 @@ export default function ConversationPage() {
         </div>
       )}
 
-      <form onSubmit={send} className="flex gap-2 rounded-2xl border bg-white p-3 shadow-lg">
+      <form onSubmit={send} className="flex shrink-0 gap-2 rounded-2xl border bg-white p-3 shadow-lg">
         <input
           className="field"
           placeholder={quotePrompt ? "Write your reply" : "Type a message"}
