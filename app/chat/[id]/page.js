@@ -194,6 +194,7 @@ export default function ConversationPage() {
     setMenuError("");
   }
 
+  // Unmatch removes the chat and contacts for both people.
   async function doUnmatch() {
     setBusy(true);
     setMenuError("");
@@ -209,6 +210,7 @@ export default function ConversationPage() {
     router.push("/chat");
   }
 
+  // Reporting keeps the chat as evidence, but still ends the match.
   async function doReport() {
     if (!reason) {
       setMenuError("Choose a reason first.");
@@ -238,8 +240,7 @@ export default function ConversationPage() {
       return;
     }
 
-    // Blocking also ends the match, so the chat and contact exchange close for both.
-    await supabase.rpc("unmatch", { other: otherId });
+    await supabase.rpc("unmatch", { other: otherId, keep_history: true });
 
     setBusy(false);
     router.push("/chat");
@@ -335,7 +336,7 @@ export default function ConversationPage() {
             {menuStep === "unmatch" && (
               <>
                 <p className="text-sm">
-                  Unmatch {other.name}? You'll both lose this match, the chat, and any contact exchange. You'd need to like each other again to match.
+                  Unmatch {other.name}? The chat, contact exchange and requests will be deleted for both of you. You'd need to like each other again to match.
                 </p>
                 {menuError && <p className="text-sm text-rose-600">{menuError}</p>}
                 <div className="flex gap-2">
@@ -359,7 +360,7 @@ export default function ConversationPage() {
                   ))}
                 </select>
                 <p className="text-xs" style={{ color: "var(--muted)" }}>
-                  Reporting also blocks {other.name} and ends your match.
+                  Reporting also blocks {other.name} and ends your match. The chat is kept for review.
                 </p>
                 {menuError && <p className="text-sm text-rose-600">{menuError}</p>}
                 <div className="flex gap-2">

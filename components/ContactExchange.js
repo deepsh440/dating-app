@@ -10,6 +10,7 @@ const INK = { color: "var(--ink)" };
 function reasonText(reason, name) {
   if (reason === "incoming") return `${name} already sent you a request. Respond to it first.`;
   if (reason === "already") return "You're already exchanging contacts.";
+  if (reason === "waiting") return "Your request is already waiting for their answer.";
   return "Something went wrong. Please try again.";
 }
 
@@ -199,7 +200,7 @@ export default function ContactExchange({ myId, otherId, otherName }) {
       <div className={BOX} style={MUTED}>
         <p>Waiting for {otherName} to accept.</p>
         <p style={INK}>Your contact: {myContact}</p>
-        <p>Their contact is shown here after they accept.</p>
+        <p>Their contact is shown here after they accept. Requests expire after 48 hours.</p>
         {notice}
       </div>
     );
@@ -209,6 +210,7 @@ export default function ContactExchange({ myId, otherId, otherName }) {
     return (
       <div className={BOX} style={MUTED}>
         <p>{otherName} isn't ready to exchange contacts right now.</p>
+        <p className="text-xs">You can ask again after 7 days.</p>
         <button
           type="button"
           onClick={sendRequest}
@@ -222,6 +224,7 @@ export default function ContactExchange({ myId, otherId, otherName }) {
     );
   }
 
+  // Covers no request yet, and an earlier request that has expired.
   return (
     <div className={BOX} style={INK}>
       <p>Want to exchange contacts with {otherName}?</p>
