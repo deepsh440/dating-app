@@ -6,6 +6,15 @@ import { supabase } from "../lib/supabase";
 const BOX = "flex flex-col items-center gap-2 rounded-2xl bg-pink-50 p-3 text-center text-sm";
 const MUTED = { color: "var(--muted)" };
 const INK = { color: "var(--ink)" };
+const NUMBER_HINT = "Enter a valid 10-digit mobile number, such as 9876543210.";
+
+// Accepts 10 digits starting with 6-9. Spaces, dashes and +91 or 0 prefixes are removed.
+function normalizeMobile(raw) {
+  let v = (raw || "").replace(/[^0-9+]/g, "");
+  if (v.startsWith("+91")) v = v.slice(3);
+  else if (v.startsWith("0") && v.length === 11) v = v.slice(1);
+  return /^[6-9]\d{9}$/.test(v) ? v : null;
+}
 
 function reasonText(reason, name) {
   if (reason === "incoming") return `${name} already sent you a request. Respond to it first.`;
@@ -37,16 +46,16 @@ export default function ContactExchange({ myId, otherId, otherName }) {
     setInfo(data || {});
   }
 
-  // Saves the signed-in user's own contact. Returns true when saved.
+  // Checks the number here first, then saves it. Returns true when saved.
   async function saveContact() {
-    const value = draft.trim();
-    if (value.length < 2) {
-      setMessage("Enter your contact, such as an Instagram handle.");
+    const number = normalizeMobile(draft);
+    if (!number) {
+      setMessage(NUMBER_HINT);
       return false;
     }
     const { error } = await supabase.rpc("save_exchange_contact", {
       other: otherId,
-      my_contact: value,
+      my_contact: number,
     });
     if (error) {
       setMessage(error.message);
@@ -85,7 +94,7 @@ export default function ContactExchange({ myId, otherId, otherName }) {
     await load();
   }
 
-  // Accept saves a contact first if needed. Decline never needs one.
+  // Accept saves a number first if needed. Decline never needs one.
   async function respond(accept) {
     setBusy(true);
     setMessage("");
@@ -123,14 +132,26 @@ export default function ContactExchange({ myId, otherId, otherName }) {
   const needsContact = !myContact || editing;
   const notice = message ? <p className="text-rose-600">{message}</p> : null;
 
+  const numberInput = (
+    <input
+      className="field"
+      type="tel"
+      inputMode="numeric"
+      placeholder="10-digit mobile number"
+      maxLength={16}
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+    />
+  );
+
   if (mine === "accepted" || theirs === "accepted") {
     return (
       <div className={BOX} style={INK}>
         <p className="font-bold">Contacts exchanged</p>
         <p className="break-all font-semibold text-pink-600">
-          {theirContact || "Their contact is not available yet"}
+          {theirContact || "Their number is not available yet"}
         </p>
-        <p style={MUTED}>Your contact: {myContact}</p>
+        <p style={MUTED}>Your number: {myContact}</p>
       </div>
     );
   }
@@ -139,21 +160,15 @@ export default function ContactExchange({ myId, otherId, otherName }) {
     return (
       <div className={BOX} style={INK}>
         <p>{otherName} wants to exchange contacts with you.</p>
-        <p style={MUTED}>Their contact stays hidden until you accept.</p>
+        <p style={MUTED}>Their number stays hidden until you accept.</p>
 
         {needsContact ? (
           <>
-            <p style={MUTED}>To accept, add your contact. It's shared only once you both agree.</p>
-            <input
-              className="field"
-              placeholder="e.g. @yourhandle"
-              maxLength={100}
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-            />
+            <p style={MUTED}>To accept, add your mobile number. It's shared only once you both agree.</p>
+            {numberInput}
           </>
         ) : (
-          <p style={MUTED}>Your contact: {myContact}</p>
+          <p style={MUTED}>Your number: {myContact}</p>
         )}
 
         <div className="flex w-full flex-col gap-2">
@@ -175,7 +190,7 @@ export default function ContactExchange({ myId, otherId, otherName }) {
           </button>
           {!needsContact && (
             <button type="button" onClick={startEditing} className="btn btn-ghost btn-sm w-full">
-              Change contact
+              Change number
             </button>
           )}
           {editing && (
@@ -193,8 +208,8 @@ export default function ContactExchange({ myId, otherId, otherName }) {
     return (
       <div className={BOX} style={MUTED}>
         <p>Waiting for {otherName} to accept.</p>
-        <p style={INK}>Your contact: {myContact}</p>
-        <p>Their contact is shown here after they accept. Requests expire after 48 hours.</p>
+        <p style={INK}>Your number: {myContact}</p>
+        <p>Their number is shown here after they accept. Requests expire after 48 hours.</p>
         {notice}
       </div>
     );
@@ -225,14 +240,8 @@ export default function ContactExchange({ myId, otherId, otherName }) {
 
       {needsContact ? (
         <>
-          <p style={MUTED}>Enter your contact. It's shared only after they accept.</p>
-          <input
-            className="field"
-            placeholder="e.g. @yourhandle"
-            maxLength={100}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-          />
+          <p style={MUTED}>Enter your mobile number. It's shared only after they accept.</p>
+          {numberInput}
           <button
             type="button"
             onClick={sendRequest}
@@ -249,7 +258,7 @@ export default function ContactExchange({ myId, otherId, otherName }) {
         </>
       ) : (
         <>
-          <p style={MUTED}>Your contact: {myContact}</p>
+          <p style={MUTED}>Your number: {myContact}</p>
           <div className="flex flex-wrap justify-center gap-2">
             <button
               type="button"
@@ -260,7 +269,7 @@ export default function ContactExchange({ myId, otherId, otherName }) {
               Send request
             </button>
             <button type="button" onClick={startEditing} className="btn btn-ghost btn-sm">
-              Change contact
+              Change number
             </button>
           </div>
         </>
