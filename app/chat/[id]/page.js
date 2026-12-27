@@ -333,9 +333,14 @@ export default function ConversationPage() {
         <button
           type="button"
           onClick={() => setContactOpen((o) => !o)}
-          className="btn btn-ghost btn-sm w-full"
+          className="flex w-full items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-bold text-white shadow-md transition hover:scale-[1.01]"
+          style={{
+            background: contactOpen
+              ? "linear-gradient(90deg, #0ea5e9, #14b8a6)"
+              : "linear-gradient(90deg, #14b8a6, #0ea5e9)",
+          }}
         >
-          {contactOpen ? "Hide contact exchange" : "Contact exchange"}
+          {contactOpen ? "Hide contact exchange" : "Wanna exchange contacts? Send request"}
         </button>
         {contactOpen && (
           <div className="mt-2 max-h-56 overflow-y-auto">
