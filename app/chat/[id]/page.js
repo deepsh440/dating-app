@@ -5,8 +5,15 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "../../../lib/supabase";
 import { getPhotoUrl } from "../../../lib/photos";
-import SafetyMenu from "../../../components/SafetyMenu";
 import ContactExchange from "../../../components/ContactExchange";
+
+const REASONS = [
+  { value: "harassment", label: "Harassment or abusive messages" },
+  { value: "scam_or_fake", label: "Scam or fake profile" },
+  { value: "inappropriate_photos", label: "Inappropriate photos" },
+  { value: "made_me_uncomfortable", label: "Made me uncomfortable" },
+  { value: "other", label: "Something else" },
+];
 
 export default function ConversationPage() {
   const params = useParams();
@@ -24,8 +31,13 @@ export default function ConversationPage() {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+
   const [menuOpen, setMenuOpen] = useState(false);
-  const [unmatching, setUnmatching] = useState(false);
+  const [menuStep, setMenuStep] = useState("menu");
+  const [reason, setReason] = useState("");
+  const [menuError, setMenuError] = useState("");
+  const [busy, setBusy] = useState(false);
+
   const bottomRef = useRef(null);
 
   useEffect(() => {
@@ -135,23 +147,68 @@ export default function ConversationPage() {
     loadMessages(myId);
   }
 
-  async function unmatch() {
-    const ok = window.confirm(
-      `Unmatch ${other.name}? You'll both lose this match, the chat, and any contact exchange. This can't be undone.`
-    );
-    if (!ok) return;
+  function openMenu() {
+    setMenuOpen((o) => !o);
+    setMenuStep("menu");
+    setReason("");
+    setMenuError("");
+  }
 
-    setUnmatching(true);
-    setError("");
+  function closeMenu() {
+    setMenuOpen(false);
+    setMenuStep("menu");
+    setReason("");
+    setMenuError("");
+  }
+
+  async function doUnmatch() {
+    setBusy(true);
+    setMenuError("");
 
     const { error: unmatchError } = await supabase.rpc("unmatch", { other: otherId });
 
-    setUnmatching(false);
+    setBusy(false);
 
     if (unmatchError) {
-      setError(unmatchError.message);
+      setMenuError(unmatchError.message);
       return;
     }
+    router.push("/chat");
+  }
+
+  async function doReport() {
+    if (!reason) {
+      setMenuError("Choose a reason first.");
+      return;
+    }
+    setBusy(true);
+    setMenuError("");
+
+    const { error: blockError } = await supabase
+      .from("blocks")
+      .insert({ blocker_id: myId, blocked_id: otherId, reason });
+
+    if (blockError) {
+      setBusy(false);
+      setMenuError(blockError.message);
+      return;
+    }
+
+    const label = REASONS.find((r) => r.value === reason)?.label || reason;
+    const { error: reportError } = await supabase
+      .from("reports")
+      .insert({ reporter_id: myId, reported_id: otherId, reason: label });
+
+    if (reportError && reportError.code !== "23505") {
+      setBusy(false);
+      setMenuError(reportError.message);
+      return;
+    }
+
+    // Blocking also ends the match, so the chat and contact exchange close for both.
+    await supabase.rpc("unmatch", { other: otherId });
+
+    setBusy(false);
     router.push("/chat");
   }
 
@@ -190,34 +247,92 @@ export default function ConversationPage() {
 
         <button
           type="button"
-          onClick={() => setMenuOpen((o) => !o)}
-          aria-label="More options"
+          onClick={openMenu}
+          aria-label="Menu"
           className="btn btn-ghost btn-sm"
         >
-          ⋯
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h16" />
+          </svg>
         </button>
 
         {menuOpen && (
-          <div className="absolute right-3 top-full z-30 mt-2 flex flex-col gap-1 rounded-2xl bg-white p-2 shadow-xl">
-            <button
-              type="button"
-              onClick={unmatch}
-              disabled={unmatching}
-              className="rounded-xl px-4 py-2 text-left text-sm font-semibold text-rose-600 hover:bg-rose-50"
-            >
-              {unmatching ? "Unmatching..." : "Unmatch"}
-            </button>
+          <div className="card fade-in absolute right-3 top-full z-30 mt-2 flex w-72 flex-col gap-3 p-4 text-left">
+            {menuStep === "menu" && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setMenuStep("unmatch")}
+                  className="btn btn-ghost w-full"
+                >
+                  Unmatch
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMenuStep("report")}
+                  className="btn btn-ghost w-full"
+                  style={{ color: "var(--brand-dark)" }}
+                >
+                  Report and block
+                </button>
+                <button type="button" onClick={closeMenu} className="btn btn-ghost btn-sm w-full">
+                  Close
+                </button>
+              </>
+            )}
+
+            {menuStep === "unmatch" && (
+              <>
+                <p className="text-sm">
+                  Unmatch {other.name}? You'll both lose this match, the chat, and any contact exchange. You'd need to like each other again to match.
+                </p>
+                {menuError && <p className="text-sm text-rose-600">{menuError}</p>}
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => setMenuStep("menu")} className="btn btn-ghost btn-sm flex-1">
+                    Back
+                  </button>
+                  <button
+                    type="button"
+                    onClick={doUnmatch}
+                    disabled={busy}
+                    className="btn btn-primary btn-sm flex-1"
+                  >
+                    {busy ? "Unmatching..." : "Confirm unmatch"}
+                  </button>
+                </div>
+              </>
+            )}
+
+            {menuStep === "report" && (
+              <>
+                <p className="text-sm font-semibold">Why are you reporting {other.name}?</p>
+                <select className="field" value={reason} onChange={(e) => setReason(e.target.value)}>
+                  <option value="">Choose a reason</option>
+                  {REASONS.map((r) => (
+                    <option key={r.value} value={r.value}>{r.label}</option>
+                  ))}
+                </select>
+                <p className="text-xs" style={{ color: "var(--muted)" }}>
+                  Reporting also blocks {other.name} and ends your match.
+                </p>
+                {menuError && <p className="text-sm text-rose-600">{menuError}</p>}
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => setMenuStep("menu")} className="btn btn-ghost btn-sm flex-1">
+                    Back
+                  </button>
+                  <button
+                    type="button"
+                    onClick={doReport}
+                    disabled={!reason || busy}
+                    className="btn btn-primary btn-sm flex-1"
+                  >
+                    {busy ? "Sending..." : "Report and block"}
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         )}
-      </div>
-
-      <div className="card p-3">
-        <SafetyMenu
-          otherId={otherId}
-          otherName={other.name}
-          myId={myId}
-          onDone={() => router.push("/chat")}
-        />
       </div>
 
       <ContactExchange myId={myId} otherId={otherId} otherName={other.name} />
