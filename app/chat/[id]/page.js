@@ -24,6 +24,8 @@ export default function ConversationPage() {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [unmatching, setUnmatching] = useState(false);
   const bottomRef = useRef(null);
 
   useEffect(() => {
@@ -133,6 +135,26 @@ export default function ConversationPage() {
     loadMessages(myId);
   }
 
+  async function unmatch() {
+    const ok = window.confirm(
+      `Unmatch ${other.name}? You'll both lose this match, the chat, and any contact exchange. This can't be undone.`
+    );
+    if (!ok) return;
+
+    setUnmatching(true);
+    setError("");
+
+    const { error: unmatchError } = await supabase.rpc("unmatch", { other: otherId });
+
+    setUnmatching(false);
+
+    if (unmatchError) {
+      setError(unmatchError.message);
+      return;
+    }
+    router.push("/chat");
+  }
+
   if (status === "loading") {
     return <main className="p-8 text-center">Loading...</main>;
   }
@@ -157,7 +179,7 @@ export default function ConversationPage() {
 
   return (
     <main className="fade-in mx-auto flex min-h-screen w-full max-w-2xl flex-col gap-4 px-3 py-4">
-      <div className="card flex items-center gap-3 p-3">
+      <div className="card relative flex items-center gap-3 p-3">
         <button type="button" onClick={() => router.push("/chat")} className="btn btn-ghost btn-sm">
           Back
         </button>
@@ -165,6 +187,31 @@ export default function ConversationPage() {
           <img src={other.photoUrl} alt={other.name} className="h-10 w-10 shrink-0 rounded-full object-cover" />
         )}
         <h1 className="min-w-0 flex-1 truncate text-lg font-bold">{other.name}</h1>
+
+        <button
+          type="button"
+          onClick={() => setMenuOpen((o) => !o)}
+          aria-label="More options"
+          className="btn btn-ghost btn-sm"
+        >
+          ⋯
+        </button>
+
+        {menuOpen && (
+          <div className="absolute right-3 top-full z-30 mt-2 flex flex-col gap-1 rounded-2xl bg-white p-2 shadow-xl">
+            <button
+              type="button"
+              onClick={unmatch}
+              disabled={unmatching}
+              className="rounded-xl px-4 py-2 text-left text-sm font-semibold text-rose-600 hover:bg-rose-50"
+            >
+              {unmatching ? "Unmatching..." : "Unmatch"}
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className="card p-3">
         <SafetyMenu
           otherId={otherId}
           otherName={other.name}
