@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { supabase } from "../../../lib/supabase";
@@ -10,6 +10,12 @@ const INTENTS = [
   { value: "casual", label: "Casual" },
   { value: "friendship", label: "Friendship" },
 ];
+
+const SAME_INTENT_LINES = {
+  serious: "You're both looking for something serious. A lovely match of intentions.",
+  casual: "You're both keeping it casual. Easy, fun, and no pressure.",
+  friendship: "You're both looking for friendship. A great place to start.",
+};
 
 const KIND_LABEL = {
   dinner: "Dinner",
@@ -43,6 +49,10 @@ function isLink(v) {
 
 function timeNow() {
   return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+function quoted(text) {
+  return text ? ` "${text}"` : "";
 }
 
 function Banner({ tone, children }) {
@@ -89,6 +99,25 @@ function ActivityCard({ idea, highlighted, children }) {
   );
 }
 
+function IntentLine({ mine, theirs, name }) {
+  if (mine === theirs) {
+    return (
+      <div
+        className="rounded-2xl p-4 text-center shadow-lg"
+        style={{ background: "linear-gradient(135deg, #ff4d6d, #a855f7)" }}
+      >
+        <p className="text-xl">💞</p>
+        <p className="mt-1 font-bold text-white">{SAME_INTENT_LINES[mine]}</p>
+      </div>
+    );
+  }
+  return (
+    <p className="text-sm" style={{ color: "var(--ink)" }}>
+      You chose {intentLabel(mine)}. {name} chose {intentLabel(theirs)}.
+    </p>
+  );
+}
+
 export default function DatePage() {
   const params = useParams();
   const router = useRouter();
@@ -104,9 +133,8 @@ export default function DatePage() {
   const [noteDraft, setNoteDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  // Shown on the plan page when the other person acts, and cleared when you act.
   const [update, setUpdate] = useState(null);
-  const lastStage = useState({ stage: null, feedback: null, activity: null })[0];
+  const lastRef = useRef({ stage: null });
 
   useEffect(() => {
     init();
@@ -154,34 +182,33 @@ export default function DatePage() {
     }
   }
 
-  // Works out what the other person just did, by comparing with the last state seen.
+  // Works out what the other person just did, by comparing with the last stage seen.
   function noteChanges(p) {
     const name = firstName(other?.name);
-    const before = lastStage;
-    const stageNow = p.status;
+    const before = lastRef.current.stage;
+    const now = p.status;
+    if (before === now) return;
+    lastRef.current = { stage: now };
+    if (before === null) return;
 
-    if (before.stage !== null && before.stage !== stageNow && p.iAmRequester) {
-      if (before.stage === "confirm_activity" && stageNow === "choose_activity") {
-        setUpdate({ tone: "redo", text: `${name} asked for a different activity${p.feedback ? `: "${p.feedback}"` : "."}`, at: timeNow() });
-      } else if (before.stage === "confirm_activity" && stageNow === "choose_place") {
-        setUpdate({ tone: "good", text: `${name} said yes to this activity. Now choose the place.`, at: timeNow() });
-      } else if (before.stage === "confirm_place" && stageNow === "choose_place") {
-        setUpdate({ tone: "redo", text: `${name} asked for a different place${p.feedback ? `: "${p.feedback}"` : "."}`, at: timeNow() });
-      } else if (before.stage === "confirm_place" && stageNow === "agreed") {
-        setUpdate({ tone: "good", text: `${name} agreed to the place. The plan is set.`, at: timeNow() });
+    if (p.iAmRequester) {
+      if (before === "confirm_activity" && now === "choose_activity") {
+        setUpdate({ tone: "redo", text: `${name} asked for a different activity${quoted(p.feedback)}`, at: timeNow() });
+      } else if (before === "confirm_activity" && now === "choose_place") {
+        setUpdate({ tone: "good", text: `${name} said yes to this activity${quoted(p.activityNote)}. Now choose the place.`, at: timeNow() });
+      } else if (before === "confirm_place" && now === "choose_place") {
+        setUpdate({ tone: "redo", text: `${name} asked for a different place${quoted(p.feedback)}`, at: timeNow() });
+      } else if (before === "confirm_place" && now === "agreed") {
+        setUpdate({ tone: "good", text: `${name} agreed to the place${quoted(p.placeNote)}. The plan is set.`, at: timeNow() });
+      }
+    } else {
+      if (now === "confirm_activity") {
+        setUpdate({ tone: "info", text: `${name} chose an activity for you. Are you in?`, at: timeNow() });
+      }
+      if (now === "confirm_place") {
+        setUpdate({ tone: "info", text: `${name} picked a place. Are you in?`, at: timeNow() });
       }
     }
-
-    if (!before.stage && stageNow === "confirm_activity" && !p.iAmRequester) {
-      setUpdate({ tone: "info", text: `${name} chose an activity for you. Are you in?`, at: timeNow() });
-    }
-    if (!before.stage && stageNow === "confirm_place" && !p.iAmRequester) {
-      setUpdate({ tone: "info", text: `${name} picked a place. Are you in?`, at: timeNow() });
-    }
-
-    lastStage.stage = stageNow;
-    lastStage.feedback = p.feedback;
-    lastStage.activity = p.activityIdx;
   }
 
   async function step(call, onSuccess) {
@@ -288,7 +315,6 @@ export default function DatePage() {
     );
   }
 
-  // Shows what the other person did, inside the plan page. Stays until you act again.
   function updateBanner() {
     if (!update) return null;
     return (
@@ -339,7 +365,7 @@ export default function DatePage() {
         <div className="flex flex-col gap-3">
           {updateBanner()}
           {feedback && !update && (
-            <Banner tone="redo">{name} asked for a different activity: "{feedback}"</Banner>
+            <Banner tone="redo">{name} asked for a different activity{quoted(feedback)}</Banner>
           )}
           {ideas.map((idea, i) => (
             <ActivityCard key={i} idea={idea}>
@@ -426,13 +452,16 @@ export default function DatePage() {
         <div className="flex flex-col gap-3">
           {updateBanner()}
           {chosen && <ActivityCard idea={chosen} highlighted />}
+          {mine && plan.activityNote && !update && (
+            <Banner tone="info">{name} said yes to this activity with a note: "{plan.activityNote}"</Banner>
+          )}
           {!mine && (
             <Banner tone="good">You said yes to this activity. Waiting for {name} to choose the place.</Banner>
           )}
           {mine && (
             <>
               {feedback && !update && (
-                <Banner tone="redo">{name} asked for a different place: "{feedback}"</Banner>
+                <Banner tone="redo">{name} asked for a different place{quoted(feedback)}</Banner>
               )}
               <p className="text-sm font-semibold" style={{ color: "var(--ink)" }}>
                 Activity agreed. Now choose the place.
@@ -521,6 +550,17 @@ export default function DatePage() {
         <div className="flex flex-col gap-4">
           {updateBanner()}
           <Banner tone="good">Plan agreed: {chosen?.title}</Banner>
+
+          {mine && !update && (plan.activityNote || plan.placeNote) && (
+            <div className="flex flex-col gap-2">
+              {plan.activityNote && (
+                <Banner tone="info">Note from {name} on the activity: "{plan.activityNote}"</Banner>
+              )}
+              {plan.placeNote && (
+                <Banner tone="info">Note from {name} on the place: "{plan.placeNote}"</Banner>
+              )}
+            </div>
+          )}
 
           <div className="flex flex-col gap-2">
             <p className="text-xs font-semibold" style={{ color: "var(--muted)" }}>Activity</p>
@@ -670,9 +710,7 @@ export default function DatePage() {
         )}
 
         {meet.intentRevealed && (
-          <p className="text-sm" style={{ color: "var(--ink)" }}>
-            You chose {intentLabel(meet.myIntent)}. {firstName(other.name)} chose {intentLabel(meet.theirIntent)}.
-          </p>
+          <IntentLine mine={meet.myIntent} theirs={meet.theirIntent} name={firstName(other.name)} />
         )}
       </section>
 
