@@ -7,6 +7,15 @@ const BOX = "flex flex-col items-center gap-2 rounded-2xl bg-pink-50 p-3 text-ce
 const MUTED = { color: "var(--muted)" };
 const INK = { color: "var(--ink)" };
 const NUMBER_HINT = "Enter a valid 10-digit mobile number, such as 9876543210.";
+const NUMBER_EMPTY = "Enter your 10-digit mobile number.";
+
+const KEYFRAMES = `@keyframes numberShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-8px); }
+  40% { transform: translateX(8px); }
+  60% { transform: translateX(-6px); }
+  80% { transform: translateX(6px); }
+}`;
 
 // Accepts 10 digits starting with 6-9. Spaces, dashes and +91 or 0 prefixes are removed.
 function normalizeMobile(raw) {
@@ -28,6 +37,8 @@ export default function ContactExchange({ myId, otherId, otherName }) {
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState(false);
   const [message, setMessage] = useState("");
+  const [numberError, setNumberError] = useState("");
+  const [shakeKey, setShakeKey] = useState(0);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -46,11 +57,28 @@ export default function ContactExchange({ myId, otherId, otherName }) {
     setInfo(data || {});
   }
 
+  // Shows the number error above the box and shakes it.
+  function flagNumber(text) {
+    setNumberError(text);
+    setShakeKey((k) => k + 1);
+  }
+
+  function onNumberChange(value) {
+    setDraft(value);
+    if (numberError && normalizeMobile(value)) setNumberError("");
+  }
+
+  // Checking when the user leaves the box catches wrong numbers before they press a button.
+  function onNumberBlur() {
+    const raw = draft.trim();
+    if (raw && !normalizeMobile(raw)) flagNumber(NUMBER_HINT);
+  }
+
   // Checks the number here first, then saves it. Returns true when saved.
   async function saveContact() {
     const number = normalizeMobile(draft);
     if (!number) {
-      setMessage(NUMBER_HINT);
+      flagNumber(draft.trim() ? NUMBER_HINT : NUMBER_EMPTY);
       return false;
     }
     const { error } = await supabase.rpc("save_exchange_contact", {
@@ -58,11 +86,12 @@ export default function ContactExchange({ myId, otherId, otherName }) {
       my_contact: number,
     });
     if (error) {
-      setMessage(error.message);
+      flagNumber(error.message);
       return false;
     }
     setDraft("");
     setEditing(false);
+    setNumberError("");
     return true;
   }
 
@@ -124,6 +153,13 @@ export default function ContactExchange({ myId, otherId, otherName }) {
     setDraft(info?.myContact || "");
     setEditing(true);
     setMessage("");
+    setNumberError("");
+  }
+
+  function cancelEditing() {
+    setEditing(false);
+    setDraft("");
+    setNumberError("");
   }
 
   if (!info) return null;
@@ -132,17 +168,33 @@ export default function ContactExchange({ myId, otherId, otherName }) {
   const needsContact = !myContact || editing;
   const notice = message ? <p className="text-rose-600">{message}</p> : null;
 
-  const numberInput = (
-    <input
-      className="field"
-      type="tel"
-      inputMode="numeric"
-      placeholder="10-digit mobile number"
-      maxLength={16}
-      value={draft}
-      onChange={(e) => setDraft(e.target.value)}
-    />
-  );
+  // The number box: error text above it, and a shake whenever a wrong number is flagged.
+  // Changing the key replays the shake each time.
+  function numberField() {
+    return (
+      <div
+        key={shakeKey}
+        className="flex w-full flex-col gap-1"
+        style={shakeKey ? { animation: "numberShake 0.4s ease-in-out" } : undefined}
+      >
+        <style>{KEYFRAMES}</style>
+        {numberError && (
+          <p className="text-left text-xs font-semibold text-rose-600">{numberError}</p>
+        )}
+        <input
+          className="field"
+          type="tel"
+          inputMode="numeric"
+          placeholder="10-digit mobile number"
+          maxLength={16}
+          value={draft}
+          onChange={(e) => onNumberChange(e.target.value)}
+          onBlur={onNumberBlur}
+          style={numberError ? { borderColor: "#e11d48" } : undefined}
+        />
+      </div>
+    );
+  }
 
   if (mine === "accepted" || theirs === "accepted") {
     return (
@@ -165,7 +217,7 @@ export default function ContactExchange({ myId, otherId, otherName }) {
         {needsContact ? (
           <>
             <p style={MUTED}>To accept, add your mobile number. It's shared only once you both agree.</p>
-            {numberInput}
+            {numberField()}
           </>
         ) : (
           <p style={MUTED}>Your number: {myContact}</p>
@@ -194,7 +246,7 @@ export default function ContactExchange({ myId, otherId, otherName }) {
             </button>
           )}
           {editing && (
-            <button type="button" onClick={() => setEditing(false)} className="btn btn-ghost btn-sm w-full">
+            <button type="button" onClick={cancelEditing} className="btn btn-ghost btn-sm w-full">
               Cancel
             </button>
           )}
@@ -241,7 +293,7 @@ export default function ContactExchange({ myId, otherId, otherName }) {
       {needsContact ? (
         <>
           <p style={MUTED}>Enter your mobile number. It's shared only after they accept.</p>
-          {numberInput}
+          {numberField()}
           <button
             type="button"
             onClick={sendRequest}
@@ -251,7 +303,7 @@ export default function ContactExchange({ myId, otherId, otherName }) {
             {busy ? "Sending..." : "Send request with mine"}
           </button>
           {editing && (
-            <button type="button" onClick={() => setEditing(false)} className="btn btn-ghost btn-sm">
+            <button type="button" onClick={cancelEditing} className="btn btn-ghost btn-sm">
               Cancel
             </button>
           )}
