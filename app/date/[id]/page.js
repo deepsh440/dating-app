@@ -338,9 +338,14 @@ export default function DatePage() {
 
     if (stage === "none") {
       return mine ? (
-        <button type="button" onClick={getIdeas} disabled={busy} className="btn btn-primary">
-          {busy ? "Thinking..." : "Get three date ideas"}
-        </button>
+        <div className="flex flex-col gap-2">
+          <p className="text-sm" style={{ color: "var(--muted)" }}>
+            You sent your request first, so you start the plan.
+          </p>
+          <button type="button" onClick={getIdeas} disabled={busy} className="btn btn-primary">
+            {busy ? "Thinking..." : "Get three date ideas"}
+          </button>
+        </div>
       ) : (
         <p className="text-sm" style={{ color: "var(--muted)" }}>
           Waiting for {name} to start planning. They'll suggest the first idea.
@@ -693,8 +698,8 @@ export default function DatePage() {
             <p className="text-lg font-bold" style={{ color: "var(--ink)" }}>Plan the date</p>
             <p className="text-sm" style={{ color: "var(--muted)" }}>
               {plan?.iAmRequester
-                ? "You started this, so you lead. Each step is shared with them straight away."
-                : `${firstName(other.name)} started this, so they lead. You can accept each step or suggest a change.`}
+                ? "You sent your request first, so you lead. Each step is shared with them straight away."
+                : `${firstName(other.name)} sent their request first, so they lead. You can accept each step or suggest a change.`}
             </p>
           </div>
           {renderPlanning()}
