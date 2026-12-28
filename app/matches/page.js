@@ -10,6 +10,9 @@ export default function MatchesPage() {
   const router = useRouter();
   const [status, setStatus] = useState("loading");
   const [matches, setMatches] = useState([]);
+  const [meetStates, setMeetStates] = useState({});
+  const [busyId, setBusyId] = useState(null);
+  const [message, setMessage] = useState("");
 
   useEffect(() => {
     load();
@@ -30,6 +33,7 @@ export default function MatchesPage() {
 
     if (matchIds.length === 0) {
       setMatches([]);
+      setMeetStates({});
       setStatus("ready");
       return;
     }
@@ -46,8 +50,35 @@ export default function MatchesPage() {
       }))
     );
 
+    // Each person's own plan state with each match. Only your own answers are returned.
+    const pairs = await Promise.all(
+      list.map(async (p) => {
+        const { data } = await supabase.rpc("meet_state", { other: p.id });
+        return [p.id, data || {}];
+      })
+    );
+
+    setMeetStates(Object.fromEntries(pairs));
     setMatches(list);
     setStatus("ready");
+  }
+
+  // You've sent your interest and they haven't yet: show Withdraw in the Plan a date spot.
+  function isWaiting(id) {
+    const st = meetStates[id];
+    return !!(st && st.myMeet && st.myIntent && !st.meetRevealed);
+  }
+
+  async function withdraw(id) {
+    setBusyId(id);
+    setMessage("");
+    const { error } = await supabase.rpc("withdraw_meet_choice", { other: id });
+    setBusyId(null);
+    if (error) {
+      setMessage(error.message);
+      return;
+    }
+    await load();
   }
 
   // Opens the conversation. A reply passes the prompt in the address, so the chat can quote it.
@@ -74,6 +105,12 @@ export default function MatchesPage() {
   return (
     <main className="fade-in mx-auto flex min-h-screen w-full max-w-6xl flex-col items-center gap-4 px-3 py-6">
       <h1 className="section-title">Your matches</h1>
+
+      {message && (
+        <p className="rounded-full bg-white px-4 py-2 text-center text-sm font-semibold text-rose-600 shadow">
+          {message}
+        </p>
+      )}
 
       <p className="text-sm" style={{ color: "var(--muted)" }}>
         {matches.length} {matches.length === 1 ? "match" : "matches"}
@@ -147,9 +184,20 @@ export default function MatchesPage() {
                   Message
                 </button>
 
-                <Link href={`/date/${m.id}`} className="btn btn-ghost btn-sm w-full">
-                  Plan a date
-                </Link>
+                {isWaiting(m.id) ? (
+                  <button
+                    type="button"
+                    onClick={() => withdraw(m.id)}
+                    disabled={busyId === m.id}
+                    className="btn btn-ghost btn-sm w-full"
+                  >
+                    {busyId === m.id ? "Withdrawing..." : "Withdraw"}
+                  </button>
+                ) : (
+                  <Link href={`/date/${m.id}`} className="btn btn-primary btn-sm w-full">
+                    Plan a date
+                  </Link>
+                )}
               </div>
             );
           })}

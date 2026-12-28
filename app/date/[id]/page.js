@@ -12,24 +12,29 @@ const INTENTS = [
 ];
 
 const KIND_LABEL = {
+  dinner: "Dinner",
+  lunch: "Lunch",
   cafe: "Cafe",
+  movie: "Movie",
   park: "Park",
-  bookstore: "Bookstore",
-  "live music venue": "Live music venue",
-  "bowling alley": "Bowling alley",
+  walk: "Walk",
+  dessert: "Dessert",
+  "board games": "Board games",
+  "live music": "Live music",
+  bowling: "Bowling",
   museum: "Museum",
   "art gallery": "Art gallery",
-  "board game cafe": "Board game cafe",
-  "dessert shop": "Dessert shop",
-  "rooftop restaurant": "Rooftop restaurant",
-  "lakeside walk": "Lakeside walk",
+  bookstore: "Bookstore",
+  "sports match": "Sports match",
   "food court": "Food court",
-  cinema: "Cinema",
-  "sports bar": "Sports bar",
 };
 
 function firstName(name) {
   return (name || "").trim().split(/\s+/)[0] || "your match";
+}
+
+function intentLabel(value) {
+  return INTENTS.find((i) => i.value === value)?.label || "";
 }
 
 // datetime-local needs "YYYY-MM-DDTHH:mm" in local time.
@@ -47,7 +52,7 @@ function IdeaCard({ idea, picked, onPick, disabled }) {
       style={{ borderColor: picked ? "var(--brand)" : "#f0d6e0" }}
     >
       <p className="text-xs font-semibold" style={{ color: "var(--muted)" }}>
-        {KIND_LABEL[idea.kind] || "Public place"}
+        {KIND_LABEL[idea.kind] || "Outing"}
       </p>
       <p className="font-bold" style={{ color: "var(--ink)" }}>{idea.title}</p>
       <p className="text-sm" style={{ color: "var(--ink)" }}>{idea.reason}</p>
@@ -76,6 +81,8 @@ export default function DatePage() {
   const [other, setOther] = useState(null);
   const [meet, setMeet] = useState(null);
   const [plan, setPlan] = useState(null);
+  const [pendingMeet, setPendingMeet] = useState(false);
+  const [pendingIntent, setPendingIntent] = useState(null);
   const [planTime, setPlanTime] = useState("");
   const [planArea, setPlanArea] = useState("");
   const [busy, setBusy] = useState(false);
@@ -132,48 +139,69 @@ export default function DatePage() {
     }
   }
 
-  async function toggleMeet() {
-    setBusy(true);
-    setMessage("");
-    const { error } = await supabase.rpc("save_meet_choice", {
-      other: otherId,
-      meet_flag: !meet.myMeet,
-      intent_value: null,
+  // Sent means: you chose "I'd like to meet" and an intent, and pressed Sent.
+  const sent = !!(meet && meet.myMeet && meet.myIntent);
+  const meetOn = sent || pendingMeet;
+  const intentOn = sent ? meet?.myIntent : pendingIntent;
+
+  function toggleMeet() {
+    if (sent) return;
+    setPendingMeet((on) => {
+      if (on) setPendingIntent(null);
+      return !on;
     });
-    setBusy(false);
-    if (error) setMessage(error.message);
-    await load();
   }
 
-  async function chooseIntent(value) {
+  function chooseIntent(value) {
+    if (sent || !meetOn) return;
+    setPendingIntent(value);
+  }
+
+  async function sendInterest() {
+    if (!pendingMeet || !pendingIntent) return;
     setBusy(true);
     setMessage("");
     const { error } = await supabase.rpc("save_meet_choice", {
       other: otherId,
-      meet_flag: null,
-      intent_value: value,
+      meet_flag: true,
+      intent_value: pendingIntent,
     });
     setBusy(false);
-    if (error) setMessage(error.message);
+    if (error) {
+      setMessage(error.message);
+      return;
+    }
+    setPendingMeet(false);
+    setPendingIntent(null);
     await load();
   }
 
   async function getIdeas() {
     setBusy(true);
     setMessage("");
-    const { data: session } = await supabase.auth.getSession();
-    const token = session.session?.access_token;
 
-    const res = await fetch("/api/date-ideas", {
-      method: "POST",
-      headers: { "content-type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ otherId }),
-    });
-    const body = await res.json().catch(() => ({}));
+    const { data: session } = await supabase.auth.getSession();
+    const token = session.session?.access_token || "";
+
+    let res;
+    let body = {};
+    try {
+      res = await fetch("/api/date-ideas", {
+        method: "POST",
+        headers: { "content-type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ otherId }),
+      });
+      body = await res.json().catch(() => ({}));
+    } catch (err) {
+      setBusy(false);
+      setMessage("Could not reach the server: " + err.message);
+      return;
+    }
+
     setBusy(false);
 
     if (!res.ok) {
-      setMessage(body.error || "Could not get ideas. Please try again.");
+      setMessage(body.error || `The server returned an error (${res.status}).`);
       return;
     }
     await load();
@@ -222,14 +250,13 @@ export default function DatePage() {
     return `I'm going on a date with ${firstName(other.name)}. When: ${when}. Where: ${where}. Plan: ${agreedIdea.title}. Shared from Dating App.`;
   }
 
-  // Phone share sheet when available, otherwise WhatsApp.
   async function sharePlan() {
     const text = planText();
     if (navigator.share) {
       try {
         await navigator.share({ title: "My date plan", text });
       } catch {
-        // Cancelled by the user. Nothing to do.
+        // Cancelled by the user.
       }
       return;
     }
@@ -262,6 +289,10 @@ export default function DatePage() {
     );
   }
 
+  if (!meet) {
+    return <main className="p-8 text-center">Loading...</main>;
+  }
+
   return (
     <main className="fade-in mx-auto flex w-full max-w-xl flex-col gap-6 p-6">
       <div className="flex items-center justify-between gap-3">
@@ -271,7 +302,7 @@ export default function DatePage() {
         </p>
       </div>
 
-      <h1 className="section-title">Meet and plan</h1>
+      <h1 className="section-title">Plan a date</h1>
 
       {message && (
         <p className="rounded-full bg-white px-4 py-2 text-center text-sm font-semibold text-rose-600 shadow">
@@ -281,30 +312,22 @@ export default function DatePage() {
 
       <section className="card flex flex-col gap-4">
         <div>
-          <p className="text-lg font-bold" style={{ color: "var(--ink)" }}>Would you like to meet?</p>
+          <p className="text-lg font-bold" style={{ color: "var(--ink)" }}>
+            Would you like to meet?
+          </p>
           <p className="text-sm" style={{ color: "var(--muted)" }}>
-            Tap privately. {firstName(other.name)} sees nothing until you both tap.
+            Choose privately. {firstName(other.name)} sees nothing until you have both sent.
           </p>
         </div>
 
         <button
           type="button"
           onClick={toggleMeet}
-          disabled={busy}
-          className={meet.myMeet ? "btn btn-primary" : "btn btn-ghost"}
+          disabled={busy || sent}
+          className={meetOn ? "btn btn-primary" : "btn btn-ghost"}
         >
-          {meet.myMeet ? "Interest sent. Tap to withdraw" : "I'd like to meet"}
+          {meetOn ? "I'd like to meet ✓" : "I'd like to meet"}
         </button>
-
-        {meet.meetRevealed ? (
-          <p className="rounded-2xl bg-pink-50 p-3 text-center font-semibold" style={{ color: "var(--ink)" }}>
-            You both want to meet.
-          </p>
-        ) : meet.myMeet ? (
-          <p className="text-center text-sm" style={{ color: "var(--muted)" }}>
-            Waiting. You'll both see it together once it's mutual.
-          </p>
-        ) : null}
 
         <div className="flex flex-col gap-2">
           <p className="text-sm font-bold" style={{ color: "var(--ink)" }}>
@@ -312,14 +335,15 @@ export default function DatePage() {
           </p>
           <div className="flex flex-wrap gap-2">
             {INTENTS.map((i) => {
-              const selected = meet.myIntent === i.value;
+              const selected = intentOn === i.value;
+              const disabled = busy || sent || !meetOn;
               return (
                 <button
                   key={i.value}
                   type="button"
-                  disabled={busy}
+                  disabled={disabled}
                   onClick={() => chooseIntent(i.value)}
-                  className="rounded-full border-2 px-4 py-2 text-sm font-semibold transition hover:scale-105"
+                  className="rounded-full border-2 px-4 py-2 text-sm font-semibold transition hover:scale-105 disabled:opacity-50"
                   style={{
                     borderColor: selected ? "var(--brand)" : "#f0d6e0",
                     background: selected ? "linear-gradient(90deg, var(--brand), #ff758f)" : "#fff",
@@ -331,26 +355,44 @@ export default function DatePage() {
               );
             })}
           </div>
-
-          {meet.intentRevealed ? (
-            <p className="text-sm" style={{ color: "var(--ink)" }}>
-              You chose {INTENTS.find((i) => i.value === meet.myIntent)?.label}.{" "}
-              {firstName(other.name)} chose {INTENTS.find((i) => i.value === meet.theirIntent)?.label}.
-            </p>
-          ) : meet.myIntent ? (
-            <p className="text-sm" style={{ color: "var(--muted)" }}>
-              Your answer stays private until {firstName(other.name)} answers too.
-            </p>
-          ) : null}
         </div>
+
+        {!sent && (
+          <button
+            type="button"
+            onClick={sendInterest}
+            disabled={busy || !pendingMeet || !pendingIntent}
+            className="btn btn-primary"
+          >
+            {busy ? "Sending..." : "Sent"}
+          </button>
+        )}
+
+        {sent && !meet.meetRevealed && (
+          <p className="text-center text-sm" style={{ color: "var(--muted)" }}>
+            Sent as {intentLabel(meet.myIntent)}. You'll both see each other's answers together, once they have sent theirs too.
+          </p>
+        )}
+
+        {meet.meetRevealed && (
+          <p className="rounded-2xl bg-pink-50 p-3 text-center font-semibold" style={{ color: "var(--ink)" }}>
+            You both want to meet.
+          </p>
+        )}
+
+        {meet.intentRevealed && (
+          <p className="text-sm" style={{ color: "var(--ink)" }}>
+            You chose {intentLabel(meet.myIntent)}. {firstName(other.name)} chose {intentLabel(meet.theirIntent)}.
+          </p>
+        )}
       </section>
 
       {meet.meetRevealed && (
         <section className="card flex flex-col gap-4">
           <div>
-            <p className="text-lg font-bold" style={{ color: "var(--ink)" }}>Plan a date</p>
+            <p className="text-lg font-bold" style={{ color: "var(--ink)" }}>Pick a date idea</p>
             <p className="text-sm" style={{ color: "var(--muted)" }}>
-              Three ideas from your shared interests. Each of you picks one. When your picks match, that's your plan.
+              Three ideas, based on what you both like. Each of you picks one. When your picks match, that's the plan.
             </p>
           </div>
 
