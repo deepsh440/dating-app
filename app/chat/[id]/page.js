@@ -15,6 +15,21 @@ const REASONS = [
   { value: "other", label: "Something else" },
 ];
 
+const ONLINE_WINDOW_MS = 60000;
+const TYPING_WINDOW_MS = 5000;
+const TYPING_SEND_GAP_MS = 2000;
+
+function presenceLabel(iso) {
+  if (!iso) return "Offline";
+  const diff = Date.now() - new Date(iso).getTime();
+  if (diff < ONLINE_WINDOW_MS) return "Active now";
+  const mins = Math.floor(diff / 60000);
+  if (mins < 60) return `Active ${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `Active ${hours}h ago`;
+  return `Active ${Math.floor(hours / 24)}d ago`;
+}
+
 export default function ConversationPage() {
   const params = useParams();
   const router = useRouter();
@@ -34,7 +49,10 @@ export default function ConversationPage() {
   const [contactOpen, setContactOpen] = useState(false);
   const [incoming, setIncoming] = useState(false);
   const [exchanged, setExchanged] = useState(false);
+  const [otherLastSeen, setOtherLastSeen] = useState(null);
+  const [otherTyping, setOtherTyping] = useState(false);
   const autoOpened = useRef(false);
+  const typingSentAt = useRef(0);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuStep, setMenuStep] = useState("menu");
@@ -50,12 +68,8 @@ export default function ConversationPage() {
 
   useEffect(() => {
     if (status !== "ready" || !myId) return;
-    loadMessages(myId);
-    checkExchange();
-    const timer = setInterval(() => {
-      loadMessages(myId);
-      checkExchange();
-    }, 3000);
+    refreshAll(myId);
+    const timer = setInterval(() => refreshAll(myId), 3000);
     return () => clearInterval(timer);
   }, [status, myId]);
 
@@ -63,7 +77,11 @@ export default function ConversationPage() {
   useEffect(() => {
     const box = listRef.current;
     if (box) box.scrollTop = box.scrollHeight;
-  }, [messages]);
+  }, [messages, otherTyping]);
+
+  async function refreshAll(me) {
+    await Promise.all([loadMessages(me), checkExchange(), loadLive(me)]);
+  }
 
   async function init() {
     const { data: userData } = await supabase.auth.getUser();
@@ -125,6 +143,51 @@ export default function ConversationPage() {
     }
   }
 
+  // Live status: when the other person was last active, and whether they're typing now.
+  async function loadLive(me) {
+    const { data: p } = await supabase
+      .from("profiles")
+      .select("last_seen")
+      .eq("id", otherId)
+      .maybeSingle();
+    setOtherLastSeen(p?.last_seen || null);
+
+    const { data: t } = await supabase
+      .from("typing_status")
+      .select("updated_at")
+      .eq("from_id", otherId)
+      .eq("to_id", me)
+      .maybeSingle();
+    setOtherTyping(!!t && Date.now() - new Date(t.updated_at).getTime() < TYPING_WINDOW_MS);
+  }
+
+  // Tells the other person you're typing. Throttled, and cleared when you stop.
+  async function emitTyping(on) {
+    if (!myId) return;
+    if (on) {
+      const now = Date.now();
+      if (now - typingSentAt.current < TYPING_SEND_GAP_MS) return;
+      typingSentAt.current = now;
+      await supabase.from("typing_status").upsert(
+        { from_id: myId, to_id: otherId, updated_at: new Date(now).toISOString() },
+        { onConflict: "from_id,to_id" }
+      );
+    } else {
+      if (typingSentAt.current === 0) return;
+      typingSentAt.current = 0;
+      await supabase
+        .from("typing_status")
+        .delete()
+        .eq("from_id", myId)
+        .eq("to_id", otherId);
+    }
+  }
+
+  function onTextChange(value) {
+    setText(value);
+    emitTyping(value.trim().length > 0);
+  }
+
   async function loadMessages(me) {
     const { data } = await supabase
       .from("messages")
@@ -136,6 +199,7 @@ export default function ConversationPage() {
 
     setMessages(data || []);
 
+    // Opening the chat marks their messages as seen, which shows "Seen" on their side.
     await supabase
       .from("messages")
       .update({ read_at: new Date().toISOString() })
@@ -175,6 +239,7 @@ export default function ConversationPage() {
     }
 
     setText("");
+    emitTyping(false);
     // A reply quote applies to one message only, so remove it from the address.
     if (quotePrompt || quoteAnswer) {
       router.replace(`/chat/${otherId}`);
@@ -307,13 +372,37 @@ export default function ConversationPage() {
     }
   }
 
+  const online = !!otherLastSeen && Date.now() - new Date(otherLastSeen).getTime() < ONLINE_WINDOW_MS;
+
+  // The last message you sent is the only one that shows "Seen" or "Sent".
+  const myMessages = messages.filter((m) => m.from_id === myId);
+  const lastMineId = myMessages.length ? myMessages[myMessages.length - 1].id : null;
+
   return (
     <main className="fade-in mx-auto flex h-[calc(100dvh-13rem)] w-full max-w-2xl flex-col gap-3 overflow-hidden px-3 pt-3 md:h-[calc(100dvh-8.5rem)]">
       <div className="card relative flex shrink-0 items-center gap-3 p-3">
-        {other.photoUrl && (
-          <img src={other.photoUrl} alt={other.name} className="h-10 w-10 shrink-0 rounded-full object-cover" />
-        )}
-        <h1 className="min-w-0 flex-1 truncate text-lg font-bold">{other.name}</h1>
+        <div className="relative shrink-0">
+          {other.photoUrl ? (
+            <img src={other.photoUrl} alt={other.name} className="h-10 w-10 rounded-full object-cover" />
+          ) : (
+            <div className="h-10 w-10 rounded-full bg-pink-100" />
+          )}
+          <span
+            className="absolute bottom-0 right-0 h-3 w-3 rounded-full"
+            style={{ background: online ? "#22c55e" : "#9ca3af", boxShadow: "0 0 0 2px #fff" }}
+            aria-hidden="true"
+          />
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-lg font-bold">{other.name}</h1>
+          <p
+            className="truncate text-xs font-semibold"
+            style={{ color: otherTyping ? "var(--brand-dark)" : online ? "#16a34a" : "var(--muted)" }}
+          >
+            {otherTyping ? "typing..." : presenceLabel(otherLastSeen)}
+          </p>
+        </div>
 
         <button type="button" onClick={() => router.push("/chat")} className="btn btn-ghost btn-sm">
           Back
@@ -420,7 +509,7 @@ export default function ConversationPage() {
         ref={listRef}
         className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto rounded-2xl bg-white/60 p-3"
       >
-        {messages.length === 0 && (
+        {messages.length === 0 && !otherTyping && (
           <p className="my-auto text-center" style={{ color: "var(--muted)" }}>
             Say hello to {other.name}!
           </p>
@@ -429,7 +518,7 @@ export default function ConversationPage() {
         {messages.map((m) => {
           const mine = m.from_id === myId;
           return (
-            <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
+            <div key={m.id} className={`flex flex-col gap-1 ${mine ? "items-end" : "items-start"}`}>
               <div
                 className="max-w-[75%] rounded-2xl px-4 py-2 text-sm shadow"
                 style={{
@@ -453,9 +542,27 @@ export default function ConversationPage() {
                 )}
                 {m.body}
               </div>
+
+              {mine && m.id === lastMineId && (
+                <p className="text-[11px] font-semibold" style={{ color: "var(--muted)" }}>
+                  {m.read_at ? "Seen" : "Sent"}
+                </p>
+              )}
             </div>
           );
         })}
+
+        {otherTyping && (
+          <div className="flex justify-start">
+            <div className="flex items-center rounded-2xl px-4 py-3 shadow" style={{ background: "#f5e9ff" }}>
+              <span className="typing-dots" aria-label={`${other.name} is typing`}>
+                <span />
+                <span />
+                <span />
+              </span>
+            </div>
+          </div>
+        )}
       </section>
 
       {error && (
@@ -491,7 +598,8 @@ export default function ConversationPage() {
           placeholder={quotePrompt ? "Write your reply" : "Type a message"}
           maxLength={500}
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => onTextChange(e.target.value)}
+          onBlur={() => emitTyping(false)}
         />
         <button type="submit" disabled={sending} className="btn btn-primary btn-sm">
           {sending ? "..." : "Send"}

@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { loadActivity, getSeenAt, markSeen } from "../lib/activity";
 import Logo from "./Logo";
+import ThemeToggle from "./ThemeToggle";
 
 function Badge({ count }) {
   return (
@@ -39,6 +40,20 @@ export default function Nav() {
     });
     return () => listener.subscription.unsubscribe();
   }, []);
+
+  // Records that this person is active, so matches can see "Active now".
+  useEffect(() => {
+    if (!myId) return;
+    async function ping() {
+      await supabase
+        .from("profiles")
+        .update({ last_seen: new Date().toISOString() })
+        .eq("id", myId);
+    }
+    ping();
+    const timer = setInterval(ping, 30000);
+    return () => clearInterval(timer);
+  }, [myId]);
 
   useEffect(() => {
     if (!myId) {
@@ -92,6 +107,8 @@ export default function Nav() {
 
       {signedIn ? (
         <section className="flex shrink-0 items-center gap-1">
+          <ThemeToggle />
+
           <Link
             href="/chat"
             aria-label="Messages"
@@ -122,6 +139,7 @@ export default function Nav() {
         </section>
       ) : (
         <section className="flex shrink-0 items-center gap-2">
+          <ThemeToggle />
           <Link href="/login" className="btn btn-ghost btn-sm">
             Log in
           </Link>
