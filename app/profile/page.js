@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
 import { getPhotoUrl } from "../../lib/photos";
 import { GENDERS, LOOKING_FOR, INTENTS, FOOD } from "../../lib/options";
 import PromptsCard from "../../components/PromptsCard";
+import DeleteAccountFlow from "../../components/DeleteAccountFlow";
 
 function labelOf(list, value) {
   return list.find((i) => i.value === value)?.label || value;
@@ -41,7 +41,6 @@ function Chips({ label, items }) {
 }
 
 export default function ProfilePage() {
-  const router = useRouter();
   const fileRef = useRef(null);
   const [user, setUser] = useState(null);
   const [status, setStatus] = useState("loading");
@@ -51,8 +50,6 @@ export default function ProfilePage() {
   const [message, setMessage] = useState("");
   const [contact, setContact] = useState("");
   const [savedContact, setSavedContact] = useState(false);
-  const [confirmText, setConfirmText] = useState("");
-  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     load();
@@ -174,36 +171,6 @@ export default function ProfilePage() {
         ? "Your profile is paused. Others can't see it until you turn it back on."
         : "Your profile is visible again."
     );
-  }
-
-  async function deleteAccount() {
-    if (confirmText !== "DELETE") {
-      setMessage("Type DELETE in the box to confirm.");
-      return;
-    }
-    setDeleting(true);
-    setMessage("");
-
-    const { data: files } = await supabase.storage
-      .from("profile-photos")
-      .list(user.id, { limit: 100 });
-
-    if (files && files.length > 0) {
-      await supabase.storage
-        .from("profile-photos")
-        .remove(files.map((f) => `${user.id}/${f.name}`));
-    }
-
-    const { error } = await supabase.rpc("delete_my_account");
-
-    if (error) {
-      setDeleting(false);
-      setMessage("Error: " + error.message);
-      return;
-    }
-
-    await supabase.auth.signOut();
-    router.push("/");
   }
 
   if (status === "loading") {
@@ -340,26 +307,9 @@ export default function ProfilePage() {
             </button>
           </form>
 
-          <div className="card flex flex-col gap-3 border-2 border-rose-100">
-            <p className="text-sm font-bold text-rose-600">Delete my account</p>
-            <p className="text-sm" style={{ color: "var(--muted)" }}>
-              This permanently deletes your profile, photos, likes, matches, and messages. It can't be undone.
-            </p>
-            <input
-              className="field"
-              placeholder="Type DELETE to confirm"
-              value={confirmText}
-              onChange={(e) => setConfirmText(e.target.value)}
-            />
-            <button
-              type="button"
-              onClick={deleteAccount}
-              disabled={deleting}
-              className="btn btn-danger"
-            >
-              {deleting ? "Deleting..." : "Delete my account"}
-            </button>
-          </div>
+          <DeleteAccountFlow
+            onPaused={() => setProfile((prev) => ({ ...prev, paused: true }))}
+          />
         </div>
       </div>
     </main>
