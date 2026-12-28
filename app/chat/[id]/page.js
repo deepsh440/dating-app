@@ -26,6 +26,10 @@ const LOVE_BACKDROP = `
   linear-gradient(160deg, rgba(255, 228, 236, 0.55), rgba(233, 220, 255, 0.55))
 `;
 
+// Received messages always use a white bubble with dark text, in both themes.
+const RECEIVED_BUBBLE = { background: "#ffffff", color: "#2d1b2e" };
+const RECEIVED_QUOTE = { background: "rgba(255,143,163,0.18)", color: "#7c5c7e" };
+
 function HeartsLayer() {
   return (
     <svg
@@ -553,18 +557,20 @@ export default function ConversationPage() {
               <div key={m.id} className={`flex flex-col gap-1 ${mine ? "items-end" : "items-start"}`}>
                 <div
                   className="max-w-[75%] rounded-2xl px-4 py-2 text-sm shadow"
-                  style={{
-                    background: mine ? "linear-gradient(90deg, var(--brand), #ff758f)" : "#ffffff",
-                    color: mine ? "#fff" : "#2d1b2e",
-                  }}
+                  style={
+                    mine
+                      ? { background: "linear-gradient(90deg, var(--brand), #ff758f)", color: "#fff" }
+                      : RECEIVED_BUBBLE
+                  }
                 >
                   {m.reply_to && (
                     <div
                       className="mb-1 rounded-xl px-2 py-1 text-[11px]"
-                      style={{
-                        background: mine ? "rgba(255,255,255,0.2)" : "rgba(255,143,163,0.18)",
-                        color: mine ? "#fff" : "#7c5c7e",
-                      }}
+                      style={
+                        mine
+                          ? { background: "rgba(255,255,255,0.2)", color: "#fff" }
+                          : RECEIVED_QUOTE
+                      }
                     >
                       <p className="font-semibold">
                         {mine ? "You replied to their prompt" : "Replied to your prompt"}
