@@ -1,265 +1,234 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import { supabase } from "../../lib/supabase";
-import { getPhotoUrl } from "../../lib/photos";
-import { GENDERS, LOOKING_FOR, INTENTS, FOOD } from "../../lib/options";
-import PromptsCard from "../../components/PromptsCard";
-import DeleteAccountFlow from "../../components/DeleteAccountFlow";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { supabase } from "../lib/supabase";
 
-function labelOf(list, value) {
-  return list.find((i) => i.value === value)?.label || value;
-}
+const REASONS = [
+  "I found someone on the app",
+  "I'm taking a break from dating",
+  "The matches aren't what I'm looking for",
+  "I'm worried about my privacy",
+  "Something else",
+];
 
-function nameLine(p) {
-  return `${p.name}, ${p.age}${p.profession ? ` (${p.profession})` : ""}`;
-}
+const CONSEQUENCES = [
+  "Your profile, photos and prompts are removed from Browse and from everyone's matches.",
+  "Your likes, matches, messages and contact requests are deleted permanently.",
+  "This can't be undone. To come back, you'd need to sign up again and verify.",
+];
 
-function Row({ label, value }) {
-  if (!value) return null;
-  return (
-    <div className="flex justify-between gap-4 text-sm">
-      <span style={{ color: "var(--muted)" }}>{label}</span>
-      <span className="font-semibold text-right">{value}</span>
-    </div>
-  );
-}
+const CONFIRM_TEXT = "delete my profile";
 
-function Chips({ label, items }) {
-  if (!items || items.length === 0) return null;
-  return (
-    <div>
-      <p className="mb-2 text-sm" style={{ color: "var(--muted)" }}>{label}</p>
-      <div className="flex flex-wrap gap-2">
-        {items.map((item) => (
-          <span key={item} className="tag">{item}</span>
-        ))}
-      </div>
-    </div>
-  );
-}
+export default function DeleteAccountFlow({ onPaused }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [step, setStep] = useState(1);
+  const [reason, setReason] = useState("");
+  const [ticks, setTicks] = useState([false, false, false]);
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
-export default function ProfilePage() {
-  const fileRef = useRef(null);
-  const [user, setUser] = useState(null);
-  const [status, setStatus] = useState("loading");
-  const [profile, setProfile] = useState(null);
-  const [photoUrl, setPhotoUrl] = useState(null);
-  const [uploading, setUploading] = useState(false);
-  const [message, setMessage] = useState("");
+  const allTicked = ticks.every(Boolean);
+  const confirmed = typed.trim().toLowerCase() === CONFIRM_TEXT;
 
-  useEffect(() => {
-    load();
-  }, []);
+  function reset() {
+    setStep(1);
+    setReason("");
+    setTicks([false, false, false]);
+    setTyped("");
+    setError("");
+  }
 
-  async function load() {
+  function openFlow() {
+    reset();
+    setNotice("");
+    setOpen(true);
+  }
+
+  function closeFlow() {
+    setOpen(false);
+    reset();
+  }
+
+  function toggleTick(i) {
+    setTicks((prev) => prev.map((v, idx) => (idx === i ? !v : v)));
+  }
+
+  async function pauseInstead() {
+    setBusy(true);
+    setError("");
+
     const { data: userData } = await supabase.auth.getUser();
-    if (!userData.user) {
-      setStatus("noUser");
-      return;
-    }
-    setUser(userData.user);
-
-    const { data } = await supabase
+    const { error: pauseError } = await supabase
       .from("profiles")
-      .select("*")
-      .eq("id", userData.user.id)
-      .maybeSingle();
+      .update({ paused: true })
+      .eq("id", userData.user.id);
 
-    if (!data || !data.gender) {
-      setProfile(data);
-      setStatus("incomplete");
+    setBusy(false);
+
+    if (pauseError) {
+      setError(pauseError.message);
       return;
     }
-
-    setProfile(data);
-    setPhotoUrl(await getPhotoUrl(data.photo_path));
-    setStatus("ready");
+    onPaused?.();
+    closeFlow();
+    setNotice("Your profile is paused. It's hidden from Browse and from others' matches until you turn it back on.");
   }
 
-  async function handlePhoto(e) {
-    const file = e.target.files[0];
-    if (!file) return;
-    setUploading(true);
-    setMessage("");
+  async function deleteAccount() {
+    if (!confirmed) return;
+    setBusy(true);
+    setError("");
 
-    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-    const path = `${user.id}/${Date.now()}-${safeName}`;
+    const { data: userData } = await supabase.auth.getUser();
+    const uid = userData.user.id;
 
-    const { error: uploadError } = await supabase.storage
+    const { data: files } = await supabase.storage
       .from("profile-photos")
-      .upload(path, file);
+      .list(uid, { limit: 100 });
 
-    if (uploadError) {
-      setUploading(false);
-      setMessage("Upload error: " + uploadError.message);
-      e.target.value = "";
+    if (files && files.length > 0) {
+      await supabase.storage
+        .from("profile-photos")
+        .remove(files.map((f) => `${uid}/${f.name}`));
+    }
+
+    const { error: deleteError } = await supabase.rpc("delete_my_account");
+
+    if (deleteError) {
+      setBusy(false);
+      setError(deleteError.message);
       return;
     }
 
-    const { data: updated, error: dbError } = await supabase
-      .from("profiles")
-      .update({ photo_path: path })
-      .eq("id", user.id)
-      .select();
-
-    if (dbError) {
-      setMessage("Error: " + dbError.message);
-    } else if (!updated || updated.length === 0) {
-      setMessage("Complete your profile first, then add a photo.");
-    } else {
-      setProfile((prev) => ({ ...prev, photo_path: path }));
-      setPhotoUrl(await getPhotoUrl(path));
-      setMessage("Photo updated.");
-    }
-
-    setUploading(false);
-    e.target.value = "";
+    await supabase.auth.signOut();
+    router.push("/");
   }
 
-  async function togglePause() {
-    setMessage("");
-    const next = !profile.paused;
-
-    const { error } = await supabase
-      .from("profiles")
-      .update({ paused: next })
-      .eq("id", user.id);
-
-    if (error) {
-      setMessage("Error: " + error.message);
-      return;
-    }
-    setProfile((prev) => ({ ...prev, paused: next }));
-    setMessage(
-      next
-        ? "Your profile is paused. Others can't see it until you turn it back on."
-        : "Your profile is visible again."
-    );
-  }
-
-  if (status === "loading") {
-    return <main className="p-8 text-center">Loading...</main>;
-  }
-
-  if (status === "noUser") {
+  // Closed: the same plain button as Pause, with no red colour or card.
+  if (!open) {
     return (
-      <main className="card fade-in mx-auto mt-16 flex max-w-sm flex-col items-center gap-4 text-center">
-        <p>You need to sign up first.</p>
-        <Link href="/signup" className="btn btn-primary">Go to signup</Link>
-      </main>
+      <>
+        <button type="button" onClick={openFlow} className="btn btn-ghost w-full">
+          Delete my account
+        </button>
+        {notice && (
+          <p className="text-sm" style={{ color: "var(--ink)" }}>
+            {notice}
+          </p>
+        )}
+      </>
     );
   }
 
-  if (status === "incomplete") {
-    return (
-      <main className="card fade-in mx-auto mt-16 flex max-w-sm flex-col items-center gap-4 text-center">
-        <p>Finish setting up your profile to see it here.</p>
-        <Link href="/onboarding" className="btn btn-primary">Complete profile</Link>
-      </main>
-    );
-  }
-
+  // Open: the three steps, in the same neutral style as the rest of the page.
   return (
-    <main className="fade-in mx-auto flex min-h-screen w-full max-w-md flex-col gap-6 p-6">
-      <h1 className="section-title">Your profile</h1>
+    <div className="flex flex-col gap-4 rounded-2xl border p-4" style={{ borderColor: "#f0d6e0" }}>
+      <div className="flex items-center justify-between">
+        <p className="text-sm font-bold" style={{ color: "var(--ink)" }}>Delete my account</p>
+        <p className="text-xs" style={{ color: "var(--muted)" }}>Step {step} of 3</p>
+      </div>
 
-      {message && (
-        <p className="rounded-full bg-white px-5 py-2 text-center text-sm font-semibold shadow" style={{ color: "var(--ink)" }}>
-          {message}
-        </p>
+      {step === 1 && (
+        <>
+          <p className="text-lg font-bold" style={{ color: "var(--ink)" }}>Before you go</p>
+          <p className="text-sm" style={{ color: "var(--muted)" }}>
+            Why are you leaving? This helps us improve the app.
+          </p>
+          <div className="flex flex-col gap-2">
+            {REASONS.map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => setReason(r)}
+                className="rounded-2xl border-2 px-4 py-2 text-left text-sm font-semibold"
+                style={{
+                  borderColor: reason === r ? "var(--brand)" : "#f0d6e0",
+                  background: reason === r ? "#fff0f3" : "#fff",
+                  color: "var(--ink)",
+                }}
+              >
+                {r}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={closeFlow} className="btn btn-ghost btn-sm flex-1">
+              Cancel
+            </button>
+            <button type="button" onClick={pauseInstead} disabled={busy} className="btn btn-ghost btn-sm flex-1">
+              {busy ? "Pausing..." : "Pause instead"}
+            </button>
+            <button type="button" onClick={() => setStep(2)} disabled={!reason} className="btn btn-ghost btn-sm flex-1">
+              Continue
+            </button>
+          </div>
+        </>
       )}
 
-      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[360px_1fr] lg:items-start lg:gap-8">
-        <div className="flex flex-col gap-6 lg:sticky lg:top-28">
-          <div className="card flex flex-col items-center gap-4">
-            {photoUrl ? (
-              <div className="photo-card w-full">
-                <img src={photoUrl} alt="Your photo" className="aspect-[3/4] w-full object-cover" />
-                <div className="photo-caption">
-                  <p className="text-lg font-bold">{nameLine(profile)}</p>
-                </div>
-              </div>
-            ) : (
-              <div
-                className="flex aspect-[3/4] w-full items-center justify-center rounded-2xl"
-                style={{ background: "#fff0f5", color: "var(--muted)" }}
-              >
-                No photo yet
-              </div>
-            )}
-
-            {profile.verified && <span className="tag">✓ Verified</span>}
-
+      {step === 2 && (
+        <>
+          <p className="text-lg font-bold" style={{ color: "var(--ink)" }}>What you'll lose</p>
+          {CONSEQUENCES.map((c, i) => (
+            <label key={c} className="flex items-start gap-3 text-left text-sm" style={{ color: "var(--ink)" }}>
+              <input
+                type="checkbox"
+                checked={ticks[i]}
+                onChange={() => toggleTick(i)}
+                className="mt-1 h-4 w-4 shrink-0"
+              />
+              <span>{c}</span>
+            </label>
+          ))}
+          <div className="flex gap-2">
+            <button type="button" onClick={() => setStep(1)} className="btn btn-ghost btn-sm flex-1">
+              Back
+            </button>
             <button
               type="button"
-              onClick={() => fileRef.current?.click()}
-              disabled={uploading}
-              className="btn btn-ghost btn-sm"
+              onClick={() => setStep(3)}
+              disabled={!allTicked}
+              className="btn btn-ghost btn-sm flex-1"
             >
-              {uploading ? "Uploading..." : "Update photo"}
+              Continue
             </button>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={handlePhoto}
-            />
           </div>
+        </>
+      )}
 
-          <div className="card flex flex-col gap-3">
-            <p className="text-sm font-bold">Account</p>
-            <p className="text-sm" style={{ color: "var(--muted)" }}>
-              {profile.paused
-                ? "Your profile is paused. It's hidden from Browse and from others' matches."
-                : "Your profile is visible to matches on Browse."}
-            </p>
-            <button type="button" onClick={togglePause} className="btn btn-ghost">
-              {profile.paused ? "Make my profile visible" : "Pause my profile"}
-            </button>
-            <DeleteAccountFlow
-              onPaused={() => setProfile((prev) => ({ ...prev, paused: true }))}
-            />
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-6">
-          <div className="card flex flex-col gap-4">
-            <div>
-              <h2 className="text-2xl font-bold">{nameLine(profile)}</h2>
-              {profile.city && (
-                <p className="text-sm" style={{ color: "var(--muted)" }}>{profile.city}</p>
-              )}
-            </div>
-
-            {profile.bio && <p>{profile.bio}</p>}
-
-            <Row label="I am" value={labelOf(GENDERS, profile.gender)} />
-            <Row label="Profession" value={profile.profession} />
-            <Row label="Looking for" value={labelOf(LOOKING_FOR, profile.looking_for)} />
-            <Row label="I want" value={labelOf(INTENTS, profile.intent)} />
-            <Row label="Food" value={labelOf(FOOD, profile.food)} />
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Chips label="Singers" items={profile.singers} />
-              <Chips label="Music genres" items={profile.genres} />
-              <Chips label="Movie genres" items={profile.movie_genres} />
-              <Chips label="Languages" items={profile.languages} />
-            </div>
-            <Chips label="Interests" items={profile.interests} />
-
-            <Link href="/onboarding" className="btn btn-primary">Edit profile</Link>
-          </div>
-
-          <PromptsCard
-            userId={user.id}
-            prompts={profile.prompts}
-            onSaved={(list) => setProfile((prev) => ({ ...prev, prompts: list }))}
+      {step === 3 && (
+        <>
+          <p className="text-lg font-bold" style={{ color: "var(--ink)" }}>Type to confirm</p>
+          <p className="text-sm" style={{ color: "var(--muted)" }}>
+            Type <span className="font-bold">{CONFIRM_TEXT}</span> below to confirm.
+          </p>
+          <input
+            className="field"
+            placeholder={CONFIRM_TEXT}
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
           />
-        </div>
-      </div>
-    </main>
+          {error && <p className="text-sm text-rose-600">{error}</p>}
+          <div className="flex gap-2">
+            <button type="button" onClick={() => setStep(2)} className="btn btn-ghost btn-sm flex-1">
+              Back
+            </button>
+            <button
+              type="button"
+              onClick={deleteAccount}
+              disabled={!confirmed || busy}
+              className="btn btn-ghost btn-sm flex-1"
+            >
+              {busy ? "Deleting..." : "Delete my account"}
+            </button>
+          </div>
+        </>
+      )}
+
+      {step !== 3 && error && <p className="text-sm text-rose-600">{error}</p>}
+    </div>
   );
 }
