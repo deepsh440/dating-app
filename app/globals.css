@@ -282,23 +282,49 @@ img {
   }
 }
 
-/* Dark mode: applies only when the page has data-theme="dark" */
+/* Profile and onboarding use a wider layout on laptops */
+@media (min-width: 1024px) {
+  main.max-w-md {
+    max-width: 960px;
+  }
+}
+
+/* ===== Dark mode: applies only when the page has data-theme="dark" ===== */
+
 html[data-theme="dark"] {
   color-scheme: dark;
-  --ink: #f3ecf7;
-  --muted: #b9a9c6;
-  --brand-dark: #ff8fa3;
+  --ink: #f5eefa;
+  --muted: #cbbcd9;
+  --brand-dark: #ff9fb2;
 }
 
 html[data-theme="dark"] body {
-  background: linear-gradient(135deg, #1a1224 0%, #221630 50%, #161a2e 100%);
+  background: linear-gradient(135deg, #140e1d 0%, #1d1429 50%, #141a2c 100%);
 }
 
+/* Surfaces */
 html[data-theme="dark"] .card,
-html[data-theme="dark"] .photo-card {
-  background: #261b33;
-  border-color: rgba(255, 255, 255, 0.06);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+html[data-theme="dark"] .photo-card,
+html[data-theme="dark"] .bg-white,
+html[data-theme="dark"] .bg-white\/95 {
+  background-color: #2a1e3a;
+  border-color: #3a2a4a;
+}
+
+html[data-theme="dark"] .bg-white\/60 {
+  background-color: rgba(42, 30, 58, 0.7);
+}
+
+html[data-theme="dark"] .bg-pink-50 {
+  background-color: #3a2544;
+}
+
+html[data-theme="dark"] .bg-pink-100 {
+  background-color: #4a2a55;
+}
+
+html[data-theme="dark"] .bg-rose-50 {
+  background-color: #41202f;
 }
 
 html[data-theme="dark"] .nav-bar {
@@ -308,25 +334,66 @@ html[data-theme="dark"] .nav-bar {
 
 html[data-theme="dark"] .nav-link:hover {
   background: #3a2140;
-  color: #ff8fa3;
+  color: #ff9fb2;
 }
 
+/* Inline backgrounds set by components (these override the rules above) */
+html[data-theme="dark"] [style*="background: rgb(255, 255, 255)"],
+html[data-theme="dark"] [style*="background-color: rgb(255, 255, 255)"] {
+  background: #2a1e3a !important;
+}
+
+html[data-theme="dark"] [style*="background: rgb(255, 240, 245)"],
+html[data-theme="dark"] [style*="background-color: rgb(255, 240, 245)"] {
+  background: #3a2544 !important;
+}
+
+html[data-theme="dark"] [style*="background: rgb(255, 240, 243)"],
+html[data-theme="dark"] [style*="background-color: rgb(255, 240, 243)"] {
+  background: #3a2143 !important;
+}
+
+html[data-theme="dark"] [style*="background: rgb(245, 233, 255)"],
+html[data-theme="dark"] [style*="background-color: rgb(245, 233, 255)"] {
+  background: #332449 !important;
+}
+
+html[data-theme="dark"] [style*="background: rgba(255, 255, 255, 0.7)"] {
+  background: rgba(0, 0, 0, 0.3) !important;
+}
+
+html[data-theme="dark"] [style*="border-color: rgb(240, 214, 224)"] {
+  border-color: #4a3560 !important;
+}
+
+/* Text on dark surfaces */
+html[data-theme="dark"] .text-rose-600,
+html[data-theme="dark"] .text-pink-600 {
+  color: #ff9fb2 !important;
+}
+
+/* Inputs and buttons */
 html[data-theme="dark"] .field {
   background: #1f1629;
-  border-color: #3a2a4a;
-  color: #f3ecf7;
+  border-color: #4a3560;
+  color: #f5eefa;
 }
 
 html[data-theme="dark"] .field::placeholder {
-  color: #8f7fa0;
+  color: #9d8db0;
+}
+
+html[data-theme="dark"] option {
+  background: #2a1e3a;
+  color: #f5eefa;
 }
 
 html[data-theme="dark"] .btn-ghost {
-  background: #261b33;
+  background: #2a1e3a;
   border-color: #4a3560;
-  color: #ff8fa3;
+  color: #ff9fb2;
 }
 
 html[data-theme="dark"] .btn-ghost:hover {
-  background: #2f2140;
+  background: #3a2a4a;
 }
