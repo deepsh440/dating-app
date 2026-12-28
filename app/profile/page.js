@@ -48,8 +48,6 @@ export default function ProfilePage() {
   const [photoUrl, setPhotoUrl] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState("");
-  const [contact, setContact] = useState("");
-  const [savedContact, setSavedContact] = useState(false);
 
   useEffect(() => {
     load();
@@ -75,14 +73,6 @@ export default function ProfilePage() {
       return;
     }
 
-    const { data: c } = await supabase
-      .from("contact_details")
-      .select("share_contact")
-      .eq("user_id", userData.user.id)
-      .maybeSingle();
-
-    setContact(c?.share_contact || "");
-    setSavedContact(!!c?.share_contact);
     setProfile(data);
     setPhotoUrl(await getPhotoUrl(data.photo_path));
     setStatus("ready");
@@ -126,30 +116,6 @@ export default function ProfilePage() {
 
     setUploading(false);
     e.target.value = "";
-  }
-
-  async function saveContact(e) {
-    e.preventDefault();
-    setMessage("");
-    const value = contact.trim();
-
-    if (!value) {
-      await supabase.from("contact_details").delete().eq("user_id", user.id);
-      setSavedContact(false);
-      setMessage("Your contact was removed.");
-      return;
-    }
-
-    const { error } = await supabase
-      .from("contact_details")
-      .upsert({ user_id: user.id, share_contact: value, updated_at: new Date().toISOString() });
-
-    if (error) {
-      setMessage("Error: " + error.message);
-      return;
-    }
-    setSavedContact(true);
-    setMessage("Contact saved. It's shared only after you both accept in chat.");
   }
 
   async function togglePause() {
@@ -289,23 +255,6 @@ export default function ProfilePage() {
             prompts={profile.prompts}
             onSaved={(list) => setProfile((prev) => ({ ...prev, prompts: list }))}
           />
-
-          <form onSubmit={saveContact} className="card flex flex-col gap-3">
-            <p className="text-sm font-bold">Contact to share (optional)</p>
-            <p className="text-sm" style={{ color: "var(--muted)" }}>
-              Add an Instagram handle or similar. It's never shown on your profile. Matches can see it only after you both accept a contact exchange in chat.
-            </p>
-            <input
-              className="field"
-              placeholder="e.g. @yourhandle"
-              maxLength={100}
-              value={contact}
-              onChange={(e) => setContact(e.target.value)}
-            />
-            <button type="submit" className="btn btn-primary btn-sm">
-              {savedContact ? "Update contact" : "Save contact"}
-            </button>
-          </form>
 
           <DeleteAccountFlow
             onPaused={() => setProfile((prev) => ({ ...prev, paused: true }))}
