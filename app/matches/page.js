@@ -52,7 +52,9 @@ export default function MatchesPage() {
 
   // Opens the conversation. A reply passes the prompt in the address, so the chat can quote it.
   function openConversation(m, prompt) {
-    const quote = prompt ? `?prompt=${encodeURIComponent(prompt.prompt)}&answer=${encodeURIComponent(prompt.answer)}` : "";
+    const quote = prompt
+      ? `?prompt=${encodeURIComponent(prompt.prompt)}&answer=${encodeURIComponent(prompt.answer)}`
+      : "";
     router.push(`/chat/${m.id}${quote}`);
   }
 
@@ -144,6 +146,10 @@ export default function MatchesPage() {
                 >
                   Message
                 </button>
+
+                <Link href={`/date/${m.id}`} className="btn btn-ghost btn-sm w-full">
+                  Plan a date
+                </Link>
               </div>
             );
           })}
