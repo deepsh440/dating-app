@@ -195,6 +195,14 @@ export default function BrowsePage() {
       .eq("from_id", me.id);
     const likedIds = (liked || []).map((l) => l.to_id);
 
+    // People you reported are hidden from you until their 72-hour cooldown ends.
+    const { data: cooldowns } = await supabase
+      .from("unmatch_cooldowns")
+      .select("hidden_id, until")
+      .eq("viewer_id", me.id)
+      .gt("until", new Date().toISOString());
+    const hiddenIds = (cooldowns || []).map((c) => c.hidden_id);
+
     const { data: others } = await supabase
       .from("profiles")
       .select("*")
@@ -203,6 +211,7 @@ export default function BrowsePage() {
 
     const candidates = (others || [])
       .filter((p) => !likedIds.includes(p.id))
+      .filter((p) => !hiddenIds.includes(p.id))
       .filter((p) => p.gender && p.looking_for)
       .filter((p) => isCompatible(profile, p));
 

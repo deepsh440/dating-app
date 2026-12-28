@@ -33,6 +33,7 @@ export default function ConversationPage() {
   const [error, setError] = useState("");
   const [contactOpen, setContactOpen] = useState(false);
   const [incoming, setIncoming] = useState(false);
+  const [exchanged, setExchanged] = useState(false);
   const autoOpened = useRef(false);
 
   const [menuOpen, setMenuOpen] = useState(false);
@@ -50,10 +51,10 @@ export default function ConversationPage() {
   useEffect(() => {
     if (status !== "ready" || !myId) return;
     loadMessages(myId);
-    checkIncoming(myId);
+    checkExchange();
     const timer = setInterval(() => {
       loadMessages(myId);
-      checkIncoming(myId);
+      checkExchange();
     }, 3000);
     return () => clearInterval(timer);
   }, [status, myId]);
@@ -103,23 +104,24 @@ export default function ConversationPage() {
     setStatus("ready");
   }
 
-  // Checks whether this person has sent a contact request that is waiting for you.
-  async function checkIncoming(me) {
-    const { data } = await supabase
-      .from("contact_requests")
-      .select("status")
-      .eq("requester_id", otherId)
-      .eq("target_id", me)
-      .eq("status", "pending")
-      .maybeSingle();
+  // Reads the exchange state for this pair, so the bar always matches the real status.
+  async function checkExchange() {
+    const { data } = await supabase.rpc("get_exchange", { other: otherId });
+    const info = data || {};
 
-    const waiting = !!data;
-    setIncoming(waiting);
+    const done = info.mine === "accepted" || info.theirs === "accepted";
+    const waiting = info.theirs === "pending";
 
-    // Open the bar once when a request arrives, so it's never missed.
-    if (waiting && !autoOpened.current) {
+    setExchanged(done);
+    setIncoming(waiting && !done);
+
+    // Open the box once when a request arrives, so it's never missed.
+    if (waiting && !done && !autoOpened.current) {
       autoOpened.current = true;
       setContactOpen(true);
+    }
+    if (done) {
+      autoOpened.current = true;
     }
   }
 
@@ -194,12 +196,15 @@ export default function ConversationPage() {
     setMenuError("");
   }
 
-  // Unmatch removes the chat and contacts for both people.
+  // Normal unmatch: the chat, contacts and requests are deleted, and they can match again normally.
   async function doUnmatch() {
     setBusy(true);
     setMenuError("");
 
-    const { error: unmatchError } = await supabase.rpc("unmatch", { other: otherId });
+    const { error: unmatchError } = await supabase.rpc("unmatch", {
+      other: otherId,
+      keep_history: false,
+    });
 
     setBusy(false);
 
@@ -210,7 +215,7 @@ export default function ConversationPage() {
     router.push("/chat");
   }
 
-  // Reporting keeps the chat as evidence, but still ends the match.
+  // Report and block: keeps the chat as evidence and hides this person from you for 72 hours.
   async function doReport() {
     if (!reason) {
       setMenuError("Choose a reason first.");
@@ -240,9 +245,17 @@ export default function ConversationPage() {
       return;
     }
 
-    await supabase.rpc("unmatch", { other: otherId, keep_history: true });
+    const { error: endError } = await supabase.rpc("unmatch", {
+      other: otherId,
+      keep_history: true,
+    });
 
     setBusy(false);
+
+    if (endError) {
+      setMenuError(endError.message);
+      return;
+    }
     router.push("/chat");
   }
 
@@ -268,17 +281,22 @@ export default function ConversationPage() {
     );
   }
 
-  const barLabel = incoming
-    ? `${other.name} wants to exchange contacts. Respond`
-    : contactOpen
-    ? "Hide contact exchange"
-    : "Wanna exchange contacts? Send request";
-
-  const barStyle = incoming
-    ? { background: "linear-gradient(90deg, #f59e0b, #f97316)" }
-    : contactOpen
-    ? { background: "linear-gradient(90deg, #0ea5e9, #14b8a6)" }
-    : { background: "linear-gradient(90deg, #14b8a6, #0ea5e9)" };
+  // The bar changes with the exchange state: request, incoming, or exchanged.
+  let barLabel;
+  let barStyle;
+  if (incoming) {
+    barLabel = `${other.name} wants to exchange contacts. Respond`;
+    barStyle = { background: "linear-gradient(90deg, #f59e0b, #f97316)" };
+  } else if (exchanged) {
+    barLabel = contactOpen ? "Hide contact details" : "Contacts exchanged · tap to view";
+    barStyle = { background: "linear-gradient(90deg, #16a34a, #22c55e)" };
+  } else if (contactOpen) {
+    barLabel = "Hide contact exchange";
+    barStyle = { background: "linear-gradient(90deg, #0ea5e9, #14b8a6)" };
+  } else {
+    barLabel = "Wanna exchange contacts? Send request";
+    barStyle = { background: "linear-gradient(90deg, #14b8a6, #0ea5e9)" };
+  }
 
   // A waiting request always opens the box, so the bar never looks unresponsive.
   function onBarClick() {
@@ -360,7 +378,7 @@ export default function ConversationPage() {
                   ))}
                 </select>
                 <p className="text-xs" style={{ color: "var(--muted)" }}>
-                  Reporting also blocks {other.name} and ends your match. The chat is kept for review.
+                  Reporting also blocks {other.name}, ends your match, and hides them from your Browse for 72 hours. The chat is kept for review.
                 </p>
                 {menuError && <p className="text-sm text-rose-600">{menuError}</p>}
                 <div className="flex gap-2">
