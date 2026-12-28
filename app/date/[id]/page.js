@@ -37,6 +37,10 @@ function intentLabel(value) {
   return INTENTS.find((i) => i.value === value)?.label || "";
 }
 
+function isLink(v) {
+  return /^https?:\/\//i.test(v || "");
+}
+
 // datetime-local needs "YYYY-MM-DDTHH:mm" in local time.
 function toLocalInput(iso) {
   if (!iso) return "";
@@ -45,10 +49,26 @@ function toLocalInput(iso) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-function IdeaCard({ idea, picked, onPick, disabled }) {
+function PlaceLine({ label, value }) {
+  if (!value) return null;
+  return (
+    <p className="text-sm" style={{ color: "var(--ink)" }}>
+      <span className="font-semibold">{label}: </span>
+      {isLink(value) ? (
+        <a href={value} target="_blank" rel="noopener noreferrer" className="underline">
+          Open in Maps
+        </a>
+      ) : (
+        value
+      )}
+    </p>
+  );
+}
+
+function IdeaCard({ idea, picked, placeValue, onPlaceChange, onPick, disabled }) {
   return (
     <div
-      className="flex flex-col gap-2 rounded-2xl border-2 p-4"
+      className="flex flex-col gap-3 rounded-2xl border-2 p-4"
       style={{ borderColor: picked ? "var(--brand)" : "#f0d6e0" }}
     >
       <p className="text-xs font-semibold" style={{ color: "var(--muted)" }}>
@@ -56,19 +76,35 @@ function IdeaCard({ idea, picked, onPick, disabled }) {
       </p>
       <p className="font-bold" style={{ color: "var(--ink)" }}>{idea.title}</p>
       <p className="text-sm" style={{ color: "var(--ink)" }}>{idea.reason}</p>
-      <div className="flex flex-wrap gap-2">
-        <a href={idea.mapsUrl} target="_blank" rel="noopener noreferrer" className="btn btn-ghost btn-sm">
-          Find on Maps
-        </a>
-        <button
-          type="button"
-          onClick={onPick}
-          disabled={disabled}
-          className={picked ? "btn btn-primary btn-sm" : "btn btn-ghost btn-sm"}
-        >
-          {picked ? "Your pick" : "Pick this"}
-        </button>
-      </div>
+
+      <a
+        href={idea.mapsUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="btn btn-ghost btn-sm w-full"
+      >
+        Open Maps to find a place
+      </a>
+      <p className="text-xs" style={{ color: "var(--muted)" }}>
+        In Maps, open a place, tap Share, then Copy link. Come back here and paste it below, or type the place name.
+      </p>
+
+      <input
+        className="field"
+        maxLength={300}
+        placeholder="Paste the Maps link or type the place name"
+        value={placeValue}
+        onChange={(e) => onPlaceChange(e.target.value)}
+      />
+
+      <button
+        type="button"
+        onClick={onPick}
+        disabled={disabled}
+        className={picked ? "btn btn-primary btn-sm" : "btn btn-ghost btn-sm"}
+      >
+        {picked ? "Your pick" : "Pick this"}
+      </button>
     </div>
   );
 }
@@ -83,6 +119,7 @@ export default function DatePage() {
   const [plan, setPlan] = useState(null);
   const [pendingMeet, setPendingMeet] = useState(false);
   const [pendingIntent, setPendingIntent] = useState(null);
+  const [placeDrafts, setPlaceDrafts] = useState({});
   const [planTime, setPlanTime] = useState("");
   const [planArea, setPlanArea] = useState("");
   const [busy, setBusy] = useState(false);
@@ -139,7 +176,7 @@ export default function DatePage() {
     }
   }
 
-  // Sent means: you chose "I'd like to meet" and an intent, and pressed Sent.
+  // Sent means: you chose "I'd like to meet" and an answer, and pressed Sent.
   const sent = !!(meet && meet.myMeet && meet.myIntent);
   const meetOn = sent || pendingMeet;
   const intentOn = sent ? meet?.myIntent : pendingIntent;
@@ -166,6 +203,20 @@ export default function DatePage() {
       meet_flag: true,
       intent_value: pendingIntent,
     });
+    setBusy(false);
+    if (error) {
+      setMessage(error.message);
+      return;
+    }
+    setPendingMeet(false);
+    setPendingIntent(null);
+    await load();
+  }
+
+  async function declineRequest() {
+    setBusy(true);
+    setMessage("");
+    const { error } = await supabase.rpc("decline_meet_request", { other: otherId });
     setBusy(false);
     if (error) {
       setMessage(error.message);
@@ -207,10 +258,24 @@ export default function DatePage() {
     await load();
   }
 
+  // The place is what you pasted from Maps, or a typed name. It's required before you pick.
   async function pick(idx) {
+    const typed = placeDrafts[idx];
+    const saved = plan?.myPick === idx ? plan.myPlace : "";
+    const place = ((typed !== undefined ? typed : saved) || "").trim();
+
+    if (!place) {
+      setMessage("Paste the place from Maps, or type its name, then tap Pick this.");
+      return;
+    }
+
     setBusy(true);
     setMessage("");
-    const { error } = await supabase.rpc("pick_date_idea", { other: otherId, idx });
+    const { error } = await supabase.rpc("pick_date_idea", {
+      other: otherId,
+      idx,
+      place_text: place,
+    });
     setBusy(false);
     if (error) setMessage(error.message);
     await load();
@@ -233,8 +298,7 @@ export default function DatePage() {
     await load();
   }
 
-  const agreedIdea =
-    plan?.status === "agreed" && plan.ideas ? plan.ideas[plan.agreedIdx] : null;
+  const agreed = plan?.status === "agreed";
 
   function planText() {
     const when = plan.planTime
@@ -246,8 +310,8 @@ export default function DatePage() {
           minute: "2-digit",
         })
       : "time to be decided";
-    const where = plan.planArea || KIND_LABEL[agreedIdea.kind] || "area to be decided";
-    return `I'm going on a date with ${firstName(other.name)}. When: ${when}. Where: ${where}. Plan: ${agreedIdea.title}. Shared from Dating App.`;
+    const where = plan.planArea || plan.myPlace || plan.theirPlace || "to be decided";
+    return `I'm going on a date with ${firstName(other.name)}. When: ${when}. Where: ${where}. Shared from Dating App.`;
   }
 
   async function sharePlan() {
@@ -319,6 +383,25 @@ export default function DatePage() {
             Choose privately. {firstName(other.name)} sees nothing until you have both sent.
           </p>
         </div>
+
+        {meet.incomingRequest && !sent && !meet.meetRevealed && (
+          <div className="flex flex-col gap-2 rounded-2xl bg-pink-50 p-3">
+            <p className="text-sm font-semibold" style={{ color: "var(--ink)" }}>
+              {firstName(other.name)} sent you a date request.
+            </p>
+            <p className="text-xs" style={{ color: "var(--muted)" }}>
+              Choose your answer below and tap Sent to accept, or decline.
+            </p>
+            <button
+              type="button"
+              onClick={declineRequest}
+              disabled={busy}
+              className="btn btn-ghost btn-sm w-full"
+            >
+              Decline request
+            </button>
+          </div>
+        )}
 
         <button
           type="button"
@@ -392,7 +475,7 @@ export default function DatePage() {
           <div>
             <p className="text-lg font-bold" style={{ color: "var(--ink)" }}>Pick a date idea</p>
             <p className="text-sm" style={{ color: "var(--muted)" }}>
-              Three ideas, based on what you both like. Each of you picks one. When your picks match, that's the plan.
+              Three ideas, based on what you both like. For each one, find a place in Maps and paste it. Each of you picks one. When your picks match, that's the plan.
             </p>
           </div>
 
@@ -402,7 +485,7 @@ export default function DatePage() {
             </button>
           )}
 
-          {plan?.ideas && plan.status !== "agreed" && (
+          {plan?.ideas && !agreed && (
             <>
               {plan.status === "waiting" && (
                 <p className="text-sm" style={{ color: "var(--muted)" }}>
@@ -419,6 +502,14 @@ export default function DatePage() {
                   key={i}
                   idea={idea}
                   picked={plan.myPick === i}
+                  placeValue={
+                    placeDrafts[i] !== undefined
+                      ? placeDrafts[i]
+                      : plan.myPick === i
+                      ? plan.myPlace || ""
+                      : ""
+                  }
+                  onPlaceChange={(v) => setPlaceDrafts((prev) => ({ ...prev, [i]: v }))}
                   onPick={() => pick(i)}
                   disabled={busy}
                 />
@@ -426,19 +517,14 @@ export default function DatePage() {
             </>
           )}
 
-          {agreedIdea && (
+          {agreed && (
             <div className="flex flex-col gap-3">
               <p className="rounded-2xl bg-pink-50 p-3 text-center font-bold" style={{ color: "var(--ink)" }}>
-                Plan agreed: {agreedIdea.title}
+                Plan agreed: {plan.ideas[plan.agreedIdx].title}
               </p>
-              <a
-                href={agreedIdea.mapsUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn btn-ghost btn-sm"
-              >
-                Find on Maps
-              </a>
+
+              <PlaceLine label="Your place" value={plan.myPlace} />
+              <PlaceLine label={`${firstName(other.name)}'s place`} value={plan.theirPlace} />
 
               <label className="text-sm font-bold" style={{ color: "var(--ink)" }}>When</label>
               <input
@@ -449,7 +535,7 @@ export default function DatePage() {
               />
 
               <label className="text-sm font-bold" style={{ color: "var(--ink)" }}>
-                Where (area or landmark)
+                Area or landmark
               </label>
               <input
                 className="field"
@@ -469,7 +555,7 @@ export default function DatePage() {
                 Send on WhatsApp
               </button>
               <p className="text-xs" style={{ color: "var(--muted)" }}>
-                Only {firstName(other.name)}'s first name, the time, the area and the plan are shared.
+                Only {firstName(other.name)}'s first name, the time, the area and the place are shared.
               </p>
             </div>
           )}

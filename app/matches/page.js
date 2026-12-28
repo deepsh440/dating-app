@@ -15,11 +15,13 @@ export default function MatchesPage() {
   const [notices, setNotices] = useState([]);
   const [busyId, setBusyId] = useState(null);
   const [message, setMessage] = useState("");
+  const matchesRef = useRef([]);
   const shownNotices = useRef(new Set());
 
   useEffect(() => {
     load();
-    const timer = setInterval(refreshLive, 5000);
+    // Reads the current match list through a ref, so it never uses an old copy.
+    const timer = setInterval(() => refreshLive(), 5000);
     return () => clearInterval(timer);
   }, []);
 
@@ -37,6 +39,7 @@ export default function MatchesPage() {
     const matchIds = [...iLiked].filter((id) => likedMe.has(id));
 
     if (matchIds.length === 0) {
+      matchesRef.current = [];
       setMatches([]);
       setMeetStates({});
       setPlanned([]);
@@ -56,20 +59,18 @@ export default function MatchesPage() {
       }))
     );
 
+    matchesRef.current = list;
     setMatches(list);
     setStatus("ready");
     await refreshLive(list);
   }
 
-  // Refreshes state that changes over time: each person's own requests, planned pairs, and notices.
-  async function refreshLive(list) {
-    const ids = (list || matches).map((m) => m.id);
-    if (ids.length === 0 && !list) {
-      // Nothing to refresh until the matches have loaded.
-    }
+  // Refreshes request state, planned pairs and notices. Uses the ref, so the list is always current.
+  async function refreshLive(listArg) {
+    const source = listArg || matchesRef.current;
 
     const pairs = await Promise.all(
-      (list || matches).map(async (p) => {
+      source.map(async (p) => {
         const { data } = await supabase.rpc("meet_state", { other: p.id });
         return [p.id, data || {}];
       })
@@ -111,7 +112,7 @@ export default function MatchesPage() {
       setMessage(error.message);
       return;
     }
-    await load();
+    await refreshLive();
   }
 
   // Opens the conversation. A reply passes the prompt in the address, so the chat can quote it.
@@ -125,6 +126,7 @@ export default function MatchesPage() {
   function noticeText(n) {
     if (n.kind === "request_received") return `${n.name || "Your match"} sent you a date request.`;
     if (n.kind === "both_sent") return `${n.name || "Your match"} also sent a date request. You can plan your date now.`;
+    if (n.kind === "declined") return `${n.name || "Your match"} declined your date request.`;
     return "You have a new date update.";
   }
 
@@ -154,13 +156,15 @@ export default function MatchesPage() {
             {noticeText(n)}
           </p>
           <div className="flex shrink-0 gap-2">
-            <button
-              type="button"
-              onClick={() => router.push(`/date/${n.otherId}`)}
-              className="btn btn-primary btn-sm"
-            >
-              Open
-            </button>
+            {n.kind !== "declined" && (
+              <button
+                type="button"
+                onClick={() => router.push(`/date/${n.otherId}`)}
+                className="btn btn-primary btn-sm"
+              >
+                Open
+              </button>
+            )}
             <button type="button" onClick={() => dismissNotice(n.id)} className="btn btn-ghost btn-sm">
               Close
             </button>
