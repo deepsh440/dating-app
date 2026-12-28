@@ -49,62 +49,39 @@ function toLocalInput(iso) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-function PlaceLine({ label, value }) {
-  if (!value) return null;
+function Feedback({ text }) {
   return (
-    <p className="text-sm" style={{ color: "var(--ink)" }}>
-      <span className="font-semibold">{label}: </span>
-      {isLink(value) ? (
-        <a href={value} target="_blank" rel="noopener noreferrer" className="underline">
-          Open in Maps
-        </a>
-      ) : (
-        value
-      )}
-    </p>
+    <p className="rounded-2xl bg-rose-50 p-3 text-sm font-semibold text-rose-600">{text}</p>
   );
 }
 
-function IdeaCard({ idea, picked, placeValue, onPlaceChange, onPick, disabled }) {
+function PlaceView({ value }) {
+  if (!value) return null;
+  return (
+    <div className="rounded-2xl bg-pink-50 p-3 text-sm" style={{ color: "var(--ink)" }}>
+      {isLink(value) ? (
+        <a href={value} target="_blank" rel="noopener noreferrer" className="font-semibold underline">
+          Open this place in Maps
+        </a>
+      ) : (
+        <span className="font-semibold">{value}</span>
+      )}
+    </div>
+  );
+}
+
+function ActivityCard({ idea, highlighted, children }) {
   return (
     <div
-      className="flex flex-col gap-3 rounded-2xl border-2 p-4"
-      style={{ borderColor: picked ? "var(--brand)" : "#f0d6e0" }}
+      className="flex flex-col gap-2 rounded-2xl border-2 p-4"
+      style={{ borderColor: highlighted ? "var(--brand)" : "#f0d6e0" }}
     >
       <p className="text-xs font-semibold" style={{ color: "var(--muted)" }}>
         {KIND_LABEL[idea.kind] || "Outing"}
       </p>
       <p className="font-bold" style={{ color: "var(--ink)" }}>{idea.title}</p>
       <p className="text-sm" style={{ color: "var(--ink)" }}>{idea.reason}</p>
-
-      <a
-        href={idea.mapsUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="btn btn-ghost btn-sm w-full"
-      >
-        Open Maps to find a place
-      </a>
-      <p className="text-xs" style={{ color: "var(--muted)" }}>
-        In Maps, open a place, tap Share, then Copy link. Come back here and paste it below, or type the place name.
-      </p>
-
-      <input
-        className="field"
-        maxLength={300}
-        placeholder="Paste the Maps link or type the place name"
-        value={placeValue}
-        onChange={(e) => onPlaceChange(e.target.value)}
-      />
-
-      <button
-        type="button"
-        onClick={onPick}
-        disabled={disabled}
-        className={picked ? "btn btn-primary btn-sm" : "btn btn-ghost btn-sm"}
-      >
-        {picked ? "Your pick" : "Pick this"}
-      </button>
+      {children}
     </div>
   );
 }
@@ -119,7 +96,8 @@ export default function DatePage() {
   const [plan, setPlan] = useState(null);
   const [pendingMeet, setPendingMeet] = useState(false);
   const [pendingIntent, setPendingIntent] = useState(null);
-  const [placeDrafts, setPlaceDrafts] = useState({});
+  const [placeDraft, setPlaceDraft] = useState("");
+  const [noteDraft, setNoteDraft] = useState("");
   const [planTime, setPlanTime] = useState("");
   const [planArea, setPlanArea] = useState("");
   const [busy, setBusy] = useState(false);
@@ -176,10 +154,28 @@ export default function DatePage() {
     }
   }
 
+  // Runs one database step, shows any error, clears the drafts on success, and refreshes.
+  async function step(call, onSuccess) {
+    setBusy(true);
+    setMessage("");
+    const { error } = await call();
+    setBusy(false);
+    if (error) {
+      setMessage(error.message);
+      return false;
+    }
+    if (onSuccess) onSuccess();
+    await load();
+    return true;
+  }
+
   // Sent means: you chose "I'd like to meet" and an answer, and pressed Sent.
   const sent = !!(meet && meet.myMeet && meet.myIntent);
   const meetOn = sent || pendingMeet;
   const intentOn = sent ? meet?.myIntent : pendingIntent;
+
+  const chosen =
+    plan?.ideas && plan.activityIdx != null ? plan.ideas[plan.activityIdx] : null;
 
   function toggleMeet() {
     if (sent) return;
@@ -194,37 +190,20 @@ export default function DatePage() {
     setPendingIntent(value);
   }
 
-  async function sendInterest() {
+  function sendInterest() {
     if (!pendingMeet || !pendingIntent) return;
-    setBusy(true);
-    setMessage("");
-    const { error } = await supabase.rpc("save_meet_choice", {
-      other: otherId,
-      meet_flag: true,
-      intent_value: pendingIntent,
-    });
-    setBusy(false);
-    if (error) {
-      setMessage(error.message);
-      return;
-    }
-    setPendingMeet(false);
-    setPendingIntent(null);
-    await load();
-  }
-
-  async function declineRequest() {
-    setBusy(true);
-    setMessage("");
-    const { error } = await supabase.rpc("decline_meet_request", { other: otherId });
-    setBusy(false);
-    if (error) {
-      setMessage(error.message);
-      return;
-    }
-    setPendingMeet(false);
-    setPendingIntent(null);
-    await load();
+    step(
+      () =>
+        supabase.rpc("save_meet_choice", {
+          other: otherId,
+          meet_flag: true,
+          intent_value: pendingIntent,
+        }),
+      () => {
+        setPendingMeet(false);
+        setPendingIntent(null);
+      }
+    );
   }
 
   async function getIdeas() {
@@ -258,47 +237,49 @@ export default function DatePage() {
     await load();
   }
 
-  // The place is what you pasted from Maps, or a typed name. It's required before you pick.
-  async function pick(idx) {
-    const typed = placeDrafts[idx];
-    const saved = plan?.myPick === idx ? plan.myPlace : "";
-    const place = ((typed !== undefined ? typed : saved) || "").trim();
-
-    if (!place) {
-      setMessage("Paste the place from Maps, or type its name, then tap Pick this.");
-      return;
-    }
-
-    setBusy(true);
-    setMessage("");
-    const { error } = await supabase.rpc("pick_date_idea", {
-      other: otherId,
-      idx,
-      place_text: place,
-    });
-    setBusy(false);
-    if (error) setMessage(error.message);
-    await load();
+  function chooseActivity(idx) {
+    step(() => supabase.rpc("choose_plan_activity", { other: otherId, idx }));
   }
 
-  async function saveDetails() {
+  function respondActivity(accept) {
+    step(
+      () => supabase.rpc("respond_plan_activity", { other: otherId, accept, note: noteDraft }),
+      () => setNoteDraft("")
+    );
+  }
+
+  function choosePlace() {
+    const text = placeDraft.trim();
+    if (!text) {
+      setMessage("Paste the place from Maps, or type its name.");
+      return;
+    }
+    step(
+      () => supabase.rpc("choose_plan_place", { other: otherId, place_in: text }),
+      () => setPlaceDraft("")
+    );
+  }
+
+  function respondPlace(accept) {
+    step(
+      () => supabase.rpc("respond_plan_place", { other: otherId, accept, note: noteDraft }),
+      () => setNoteDraft("")
+    );
+  }
+
+  function saveDetails() {
     if (!planTime) {
       setMessage("Choose a date and time first.");
       return;
     }
-    setBusy(true);
-    setMessage("");
-    const { error } = await supabase.rpc("set_date_details", {
-      other: otherId,
-      when_at: new Date(planTime).toISOString(),
-      area: planArea,
-    });
-    setBusy(false);
-    if (error) setMessage(error.message);
-    await load();
+    step(() =>
+      supabase.rpc("set_date_details", {
+        other: otherId,
+        when_at: new Date(planTime).toISOString(),
+        area: planArea,
+      })
+    );
   }
-
-  const agreed = plan?.status === "agreed";
 
   function planText() {
     const when = plan.planTime
@@ -310,8 +291,9 @@ export default function DatePage() {
           minute: "2-digit",
         })
       : "time to be decided";
-    const where = plan.planArea || plan.myPlace || plan.theirPlace || "to be decided";
-    return `I'm going on a date with ${firstName(other.name)}. When: ${when}. Where: ${where}. Shared from Dating App.`;
+    const where = plan.planArea || plan.placeText || "to be decided";
+    const what = chosen ? chosen.title : "a date";
+    return `I'm going on a date with ${firstName(other.name)}. When: ${when}. Where: ${where}. Plan: ${what}. Shared from Dating App.`;
   }
 
   async function sharePlan() {
@@ -329,6 +311,254 @@ export default function DatePage() {
 
   function sendWhatsApp() {
     window.open(`https://wa.me/?text=${encodeURIComponent(planText())}`, "_blank", "noopener");
+  }
+
+  // The planning steps, always led by the person who sent their request first.
+  function renderPlanning() {
+    if (!plan) {
+      return <p className="text-sm" style={{ color: "var(--muted)" }}>Loading the plan...</p>;
+    }
+
+    const stage = plan.status || "none";
+    const name = firstName(other.name);
+    const mine = !!plan.iAmRequester;
+    const ideas = plan.ideas || [];
+    const feedback = plan.feedback;
+
+    const noteBox = (placeholder) => (
+      <textarea
+        className="field"
+        rows={2}
+        maxLength={200}
+        placeholder={placeholder}
+        value={noteDraft}
+        onChange={(e) => setNoteDraft(e.target.value)}
+      />
+    );
+
+    if (stage === "none") {
+      return mine ? (
+        <button type="button" onClick={getIdeas} disabled={busy} className="btn btn-primary">
+          {busy ? "Thinking..." : "Get three date ideas"}
+        </button>
+      ) : (
+        <p className="text-sm" style={{ color: "var(--muted)" }}>
+          Waiting for {name} to start planning. They'll suggest the first idea.
+        </p>
+      );
+    }
+
+    if (stage === "choose_activity") {
+      if (!mine) {
+        return (
+          <p className="text-sm" style={{ color: "var(--muted)" }}>
+            Waiting for {name} to choose an activity.
+          </p>
+        );
+      }
+      return (
+        <div className="flex flex-col gap-3">
+          {feedback && <Feedback text={`${name} asked for something different: "${feedback}"`} />}
+          <p className="text-sm" style={{ color: "var(--muted)" }}>
+            Choose one activity. {name} will say yes, or suggest another.
+          </p>
+          {ideas.map((idea, i) => (
+            <ActivityCard key={i} idea={idea}>
+              <button
+                type="button"
+                onClick={() => chooseActivity(i)}
+                disabled={busy}
+                className="btn btn-ghost btn-sm w-full"
+              >
+                Choose this
+              </button>
+            </ActivityCard>
+          ))}
+        </div>
+      );
+    }
+
+    if (stage === "confirm_activity") {
+      if (mine) {
+        return (
+          <div className="flex flex-col gap-3">
+            <p className="text-sm font-semibold" style={{ color: "var(--ink)" }}>
+              Waiting for {name} to say yes to your choice.
+            </p>
+            {ideas.map((idea, i) =>
+              i === plan.activityIdx ? (
+                <ActivityCard key={i} idea={idea} highlighted>
+                  <p className="text-sm font-semibold" style={{ color: "var(--brand-dark)" }}>
+                    Sent to {name}
+                  </p>
+                </ActivityCard>
+              ) : (
+                <ActivityCard key={i} idea={idea}>
+                  <button
+                    type="button"
+                    onClick={() => chooseActivity(i)}
+                    disabled={busy}
+                    className="btn btn-ghost btn-sm w-full"
+                  >
+                    Send this one instead
+                  </button>
+                </ActivityCard>
+              )
+            )}
+          </div>
+        );
+      }
+      return (
+        <div className="flex flex-col gap-3">
+          <p className="text-sm font-semibold" style={{ color: "var(--ink)" }}>
+            {name} chose this activity. Are you in?
+          </p>
+          {chosen && <ActivityCard idea={chosen} highlighted />}
+          {noteBox("Optional note, e.g. could we do something quieter?")}
+          <button
+            type="button"
+            onClick={() => respondActivity(true)}
+            disabled={busy}
+            className="btn btn-primary"
+          >
+            Yes, I'm in
+          </button>
+          <button
+            type="button"
+            onClick={() => respondActivity(false)}
+            disabled={busy}
+            className="btn btn-ghost"
+          >
+            Ask for a different one
+          </button>
+        </div>
+      );
+    }
+
+    if (stage === "choose_place") {
+      return (
+        <div className="flex flex-col gap-3">
+          {chosen && <ActivityCard idea={chosen} highlighted />}
+          <p className="text-sm font-semibold" style={{ color: "var(--ink)" }}>
+            Activity agreed. {mine ? "Now choose the place." : `Waiting for ${name} to choose the place.`}
+          </p>
+          {mine && (
+            <>
+              {feedback && <Feedback text={`${name} asked for a different place: "${feedback}"`} />}
+              {chosen && (
+                <a
+                  href={chosen.mapsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-ghost btn-sm w-full"
+                >
+                  Open Maps to find a place
+                </a>
+              )}
+              <p className="text-xs" style={{ color: "var(--muted)" }}>
+                In Maps, open a place, tap Share, then Copy link. Come back here and paste it below, or type the place name.
+              </p>
+              <input
+                className="field"
+                maxLength={300}
+                placeholder="Paste the Maps link or type the place name"
+                value={placeDraft}
+                onChange={(e) => setPlaceDraft(e.target.value)}
+              />
+              <button
+                type="button"
+                onClick={choosePlace}
+                disabled={busy || !placeDraft.trim()}
+                className="btn btn-primary"
+              >
+                Send place to {name}
+              </button>
+            </>
+          )}
+        </div>
+      );
+    }
+
+    if (stage === "confirm_place") {
+      if (mine) {
+        return (
+          <div className="flex flex-col gap-3">
+            <p className="text-sm font-semibold" style={{ color: "var(--ink)" }}>
+              You sent this place. Waiting for {name} to say yes.
+            </p>
+            <PlaceView value={plan.placeText} />
+          </div>
+        );
+      }
+      return (
+        <div className="flex flex-col gap-3">
+          <p className="text-sm font-semibold" style={{ color: "var(--ink)" }}>
+            {name} picked this place. Are you in?
+          </p>
+          <PlaceView value={plan.placeText} />
+          {noteBox("Optional note, e.g. could we pick somewhere closer?")}
+          <button
+            type="button"
+            onClick={() => respondPlace(true)}
+            disabled={busy}
+            className="btn btn-primary"
+          >
+            Yes, let's go there
+          </button>
+          <button
+            type="button"
+            onClick={() => respondPlace(false)}
+            disabled={busy}
+            className="btn btn-ghost"
+          >
+            Suggest a different place
+          </button>
+        </div>
+      );
+    }
+
+    if (stage === "agreed") {
+      return (
+        <div className="flex flex-col gap-3">
+          <p className="rounded-2xl bg-pink-50 p-3 text-center font-bold" style={{ color: "var(--ink)" }}>
+            Plan agreed: {chosen?.title}
+          </p>
+          <PlaceView value={plan.placeText} />
+
+          <label className="text-sm font-bold" style={{ color: "var(--ink)" }}>When</label>
+          <input
+            type="datetime-local"
+            className="field"
+            value={planTime}
+            onChange={(e) => setPlanTime(e.target.value)}
+          />
+
+          <label className="text-sm font-bold" style={{ color: "var(--ink)" }}>Area or landmark</label>
+          <input
+            className="field"
+            maxLength={120}
+            placeholder="e.g. near the lake"
+            value={planArea}
+            onChange={(e) => setPlanArea(e.target.value)}
+          />
+
+          <button type="button" onClick={saveDetails} disabled={busy} className="btn btn-ghost">
+            Save time and place
+          </button>
+          <button type="button" onClick={sharePlan} className="btn btn-primary">
+            Share my plan
+          </button>
+          <button type="button" onClick={sendWhatsApp} className="btn btn-ghost">
+            Send on WhatsApp
+          </button>
+          <p className="text-xs" style={{ color: "var(--muted)" }}>
+            Only {name}'s first name, the time, the area and the place are shared.
+          </p>
+        </div>
+      );
+    }
+
+    return null;
   }
 
   if (status === "loading") {
@@ -385,22 +615,9 @@ export default function DatePage() {
         </div>
 
         {meet.incomingRequest && !sent && !meet.meetRevealed && (
-          <div className="flex flex-col gap-2 rounded-2xl bg-pink-50 p-3">
-            <p className="text-sm font-semibold" style={{ color: "var(--ink)" }}>
-              {firstName(other.name)} sent you a date request.
-            </p>
-            <p className="text-xs" style={{ color: "var(--muted)" }}>
-              Choose your answer below and tap Sent to accept, or decline.
-            </p>
-            <button
-              type="button"
-              onClick={declineRequest}
-              disabled={busy}
-              className="btn btn-ghost btn-sm w-full"
-            >
-              Decline request
-            </button>
-          </div>
+          <p className="rounded-2xl bg-pink-50 p-3 text-sm font-semibold" style={{ color: "var(--ink)" }}>
+            {firstName(other.name)} sent you a date request. Choose your answer below and tap Sent to accept.
+          </p>
         )}
 
         <button
@@ -473,92 +690,14 @@ export default function DatePage() {
       {meet.meetRevealed && (
         <section className="card flex flex-col gap-4">
           <div>
-            <p className="text-lg font-bold" style={{ color: "var(--ink)" }}>Pick a date idea</p>
+            <p className="text-lg font-bold" style={{ color: "var(--ink)" }}>Plan the date</p>
             <p className="text-sm" style={{ color: "var(--muted)" }}>
-              Three ideas, based on what you both like. For each one, find a place in Maps and paste it. Each of you picks one. When your picks match, that's the plan.
+              {plan?.iAmRequester
+                ? "You started this, so you lead. Each step is shared with them straight away."
+                : `${firstName(other.name)} started this, so they lead. You can accept each step or suggest a change.`}
             </p>
           </div>
-
-          {(!plan || plan.status === "none") && (
-            <button type="button" onClick={getIdeas} disabled={busy} className="btn btn-primary">
-              {busy ? "Thinking..." : "Get three date ideas"}
-            </button>
-          )}
-
-          {plan?.ideas && !agreed && (
-            <>
-              {plan.status === "waiting" && (
-                <p className="text-sm" style={{ color: "var(--muted)" }}>
-                  Your pick is in. Waiting for theirs.
-                </p>
-              )}
-              {plan.status === "pick_again" && (
-                <p className="text-sm font-semibold text-rose-600">
-                  Your picks didn't match. Choose again.
-                </p>
-              )}
-              {plan.ideas.map((idea, i) => (
-                <IdeaCard
-                  key={i}
-                  idea={idea}
-                  picked={plan.myPick === i}
-                  placeValue={
-                    placeDrafts[i] !== undefined
-                      ? placeDrafts[i]
-                      : plan.myPick === i
-                      ? plan.myPlace || ""
-                      : ""
-                  }
-                  onPlaceChange={(v) => setPlaceDrafts((prev) => ({ ...prev, [i]: v }))}
-                  onPick={() => pick(i)}
-                  disabled={busy}
-                />
-              ))}
-            </>
-          )}
-
-          {agreed && (
-            <div className="flex flex-col gap-3">
-              <p className="rounded-2xl bg-pink-50 p-3 text-center font-bold" style={{ color: "var(--ink)" }}>
-                Plan agreed: {plan.ideas[plan.agreedIdx].title}
-              </p>
-
-              <PlaceLine label="Your place" value={plan.myPlace} />
-              <PlaceLine label={`${firstName(other.name)}'s place`} value={plan.theirPlace} />
-
-              <label className="text-sm font-bold" style={{ color: "var(--ink)" }}>When</label>
-              <input
-                type="datetime-local"
-                className="field"
-                value={planTime}
-                onChange={(e) => setPlanTime(e.target.value)}
-              />
-
-              <label className="text-sm font-bold" style={{ color: "var(--ink)" }}>
-                Area or landmark
-              </label>
-              <input
-                className="field"
-                maxLength={120}
-                placeholder="e.g. near the lake"
-                value={planArea}
-                onChange={(e) => setPlanArea(e.target.value)}
-              />
-
-              <button type="button" onClick={saveDetails} disabled={busy} className="btn btn-ghost">
-                Save time and place
-              </button>
-              <button type="button" onClick={sharePlan} className="btn btn-primary">
-                Share my plan
-              </button>
-              <button type="button" onClick={sendWhatsApp} className="btn btn-ghost">
-                Send on WhatsApp
-              </button>
-              <p className="text-xs" style={{ color: "var(--muted)" }}>
-                Only {firstName(other.name)}'s first name, the time, the area and the place are shared.
-              </p>
-            </div>
-          )}
+          {renderPlanning()}
         </section>
       )}
     </main>

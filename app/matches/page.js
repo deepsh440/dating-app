@@ -6,6 +6,32 @@ import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
 import { getPhotoUrl } from "../../lib/photos";
 
+function noticeText(n) {
+  const name = n.name || "Your match";
+  switch (n.kind) {
+    case "request_received":
+      return `${name} sent you a date request.`;
+    case "both_sent":
+      return `${name} also sent a date request. You can plan your date now.`;
+    case "declined":
+      return `${name} declined your date request.`;
+    case "activity_chosen":
+      return `${name} picked an activity for your date. Open to say yes or suggest another.`;
+    case "activity_accepted":
+      return `${name} is in for the activity. Now choose the place.`;
+    case "activity_redo":
+      return `${name} asked for a different activity.`;
+    case "place_chosen":
+      return `${name} picked a place. Open to say yes or suggest another.`;
+    case "place_redo":
+      return `${name} asked for a different place.`;
+    case "plan_agreed":
+      return `${name} agreed to your plan. Add the time and area.`;
+    default:
+      return "You have a new date update.";
+  }
+}
+
 export default function MatchesPage() {
   const router = useRouter();
   const [status, setStatus] = useState("loading");
@@ -139,13 +165,6 @@ export default function MatchesPage() {
     router.push(`/chat/${m.id}${quote}`);
   }
 
-  function noticeText(n) {
-    if (n.kind === "request_received") return `${n.name || "Your match"} sent you a date request.`;
-    if (n.kind === "both_sent") return `${n.name || "Your match"} also sent a date request. You can plan your date now.`;
-    if (n.kind === "declined") return `${n.name || "Your match"} declined your date request.`;
-    return "You have a new date update.";
-  }
-
   if (status === "loading") {
     return <main className="p-8 text-center">Loading...</main>;
   }
@@ -263,12 +282,17 @@ export default function MatchesPage() {
                 </button>
 
                 {isPlanned(m.id) ? (
-                  <p
-                    className="w-full rounded-full px-3 py-2 text-center text-xs font-bold text-white"
-                    style={{ background: "linear-gradient(90deg, var(--brand), #ff758f)" }}
-                  >
-                    Already planned a date
-                  </p>
+                  <>
+                    <p
+                      className="w-full rounded-full px-3 py-2 text-center text-xs font-bold text-white"
+                      style={{ background: "linear-gradient(90deg, var(--brand), #ff758f)" }}
+                    >
+                      Already planned a date
+                    </p>
+                    <Link href={`/date/${m.id}`} className="btn btn-ghost btn-sm w-full">
+                      Open plan
+                    </Link>
+                  </>
                 ) : isWaiting(m.id) ? (
                   <button
                     type="button"
