@@ -8,6 +8,10 @@ import { loadActivity, getSeenAt, markSeen } from "../lib/activity";
 import Logo from "./Logo";
 import ThemeToggle from "./ThemeToggle";
 
+// Presence: send "I'm here" only while the page is visible and the person is active.
+const PING_EVERY_MS = 20000;
+const IDLE_LIMIT_MS = 120000;
+
 function Badge({ count }) {
   return (
     <span
@@ -41,18 +45,44 @@ export default function Nav() {
     return () => listener.subscription.unsubscribe();
   }, []);
 
-  // Records that this person is active, so matches can see "Active now".
+  // Sends "I'm here" only when the page is visible and the person has been active recently.
   useEffect(() => {
     if (!myId) return;
+
+    let lastActivity = Date.now();
+    const bump = () => {
+      lastActivity = Date.now();
+    };
+    const activityEvents = ["pointerdown", "keydown", "touchstart", "scroll"];
+    activityEvents.forEach((e) => window.addEventListener(e, bump, { passive: true }));
+
     async function ping() {
+      const visible = document.visibilityState === "visible";
+      const active = Date.now() - lastActivity < IDLE_LIMIT_MS;
+      if (!visible || !active) return;
       await supabase
         .from("profiles")
         .update({ last_seen: new Date().toISOString() })
         .eq("id", myId);
     }
+
     ping();
-    const timer = setInterval(ping, 30000);
-    return () => clearInterval(timer);
+    const timer = setInterval(ping, PING_EVERY_MS);
+
+    // Coming back to the tab counts as activity straight away.
+    function onVisibility() {
+      if (document.visibilityState === "visible") {
+        bump();
+        ping();
+      }
+    }
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      clearInterval(timer);
+      activityEvents.forEach((e) => window.removeEventListener(e, bump));
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [myId]);
 
   useEffect(() => {
