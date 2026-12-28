@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "../../../lib/supabase";
@@ -27,6 +28,40 @@ const LOVE_BACKDROP = `
   linear-gradient(160deg, rgba(255, 228, 236, 0.55), rgba(233, 220, 255, 0.55))
 `;
 
+// Popup styles are set inline with fixed colours, so the theme can't change them.
+const POPUP_BTN = {
+  width: "100%",
+  padding: "0.7rem 1rem",
+  borderRadius: "9999px",
+  fontWeight: 600,
+  cursor: "pointer",
+  border: "2px solid #ffd1dc",
+  background: "#ffffff",
+  color: "#e11d48",
+};
+const POPUP_PRIMARY = {
+  ...POPUP_BTN,
+  border: "none",
+  background: "linear-gradient(90deg, #ff4d6d, #ff758f)",
+  color: "#ffffff",
+};
+const POPUP_QUIET = {
+  ...POPUP_BTN,
+  border: "none",
+  background: "transparent",
+  color: "#7c5c7e",
+};
+const POPUP_TEXT = { color: "#2d1b2e", fontSize: "0.9rem", margin: 0 };
+const POPUP_ERROR = { color: "#e11d48", fontSize: "0.85rem", margin: 0, fontWeight: 600 };
+const POPUP_SELECT = {
+  width: "100%",
+  padding: "0.7rem 1rem",
+  borderRadius: "1rem",
+  border: "2px solid #f0d6e0",
+  background: "#ffffff",
+  color: "#2d1b2e",
+};
+
 function HeartsLayer() {
   return (
     <svg
@@ -35,28 +70,25 @@ function HeartsLayer() {
       viewBox="0 0 400 400"
       preserveAspectRatio="xMidYMid slice"
     >
-      <path
-        d="M60 90c-6-10-20-6-17 6 2 8 17 16 17 16s15-8 17-16c3-12-11-16-17-6z"
-        fill="#ff4d6d"
-      />
-      <path
-        d="M330 70c-5-8-16-5-14 5 2 6 14 13 14 13s12-7 14-13c2-10-9-13-14-5z"
-        fill="#c084fc"
-      />
-      <path
-        d="M300 330c-6-10-20-6-17 6 2 8 17 16 17 16s15-8 17-16c3-12-11-16-17-6z"
-        fill="#ff8fa3"
-      />
-      <path
-        d="M40 320c-4-7-13-4-11 4 2 5 11 11 11 11s9-6 11-11c2-8-7-11-11-4z"
-        fill="#a855f7"
-      />
-      <path
-        d="M200 40c-4-7-13-4-11 4 2 5 11 11 11 11s9-6 11-11c2-8-7-11-11-4z"
-        fill="#ff8fa3"
-      />
+      <path d="M60 90c-6-10-20-6-17 6 2 8 17 16 17 16s15-8 17-16c3-12-11-16-17-6z" fill="#ff4d6d" />
+      <path d="M330 70c-5-8-16-5-14 5 2 6 14 13 14 13s12-7 14-13c2-10-9-13-14-5z" fill="#c084fc" />
+      <path d="M300 330c-6-10-20-6-17 6 2 8 17 16 17 16s15-8 17-16c3-12-11-16-17-6z" fill="#ff8fa3" />
+      <path d="M40 320c-4-7-13-4-11 4 2 5 11 11 11 11s9-6 11-11c2-8-7-11-11-4z" fill="#a855f7" />
+      <path d="M200 40c-4-7-13-4-11 4 2 5 11 11 11 11s9-6 11-11c2-8-7-11-11-4z" fill="#ff8fa3" />
     </svg>
   );
+}
+
+// Shown under the name: when they were last active.
+function presenceLabel(iso) {
+  if (!iso) return "Offline";
+  const diff = Date.now() - new Date(iso).getTime();
+  if (diff < ONLINE_WINDOW_MS) return "Active now";
+  const mins = Math.floor(diff / 60000);
+  if (mins < 60) return `Active ${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `Active ${hours}h ago`;
+  return `Active ${Math.floor(hours / 24)}d ago`;
 }
 
 export default function ConversationPage() {
@@ -83,6 +115,7 @@ export default function ConversationPage() {
   const autoOpened = useRef(false);
   const typingSentAt = useRef(0);
 
+  const [mounted, setMounted] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuStep, setMenuStep] = useState("menu");
   const [reason, setReason] = useState("");
@@ -90,6 +123,10 @@ export default function ConversationPage() {
   const [busy, setBusy] = useState(false);
 
   const listRef = useRef(null);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     init();
@@ -277,7 +314,7 @@ export default function ConversationPage() {
   }
 
   function openMenu() {
-    setMenuOpen((o) => !o);
+    setMenuOpen(true);
     setMenuStep("menu");
     setReason("");
     setMenuError("");
@@ -306,6 +343,7 @@ export default function ConversationPage() {
       setMenuError(unmatchError.message);
       return;
     }
+    closeMenu();
     router.push("/chat");
   }
 
@@ -350,6 +388,7 @@ export default function ConversationPage() {
       setMenuError(endError.message);
       return;
     }
+    closeMenu();
     router.push("/chat");
   }
 
@@ -407,6 +446,124 @@ export default function ConversationPage() {
   const myMessages = messages.filter((m) => m.from_id === myId);
   const lastMineId = myMessages.length ? myMessages[myMessages.length - 1].id : null;
 
+  const menuPopup = (
+    <div
+      onClick={closeMenu}
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 90,
+        background: "rgba(20, 10, 30, 0.45)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: "1.5rem",
+      }}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          background: "#ffffff",
+          color: "#2d1b2e",
+          borderRadius: "1.5rem",
+          padding: "1.25rem",
+          width: "100%",
+          maxWidth: "20rem",
+          boxShadow: "0 20px 50px rgba(0, 0, 0, 0.35)",
+          display: "flex",
+          flexDirection: "column",
+          gap: "0.75rem",
+        }}
+      >
+        {menuStep === "menu" && (
+          <>
+            <p style={{ ...POPUP_TEXT, fontWeight: 700, fontSize: "1rem" }}>{other.name}</p>
+            <button type="button" style={POPUP_BTN} onClick={() => setMenuStep("unmatch")}>
+              Unmatch
+            </button>
+            <button
+              type="button"
+              style={{ ...POPUP_BTN, color: "#be123c" }}
+              onClick={() => setMenuStep("report")}
+            >
+              Report and block
+            </button>
+            <button type="button" style={POPUP_QUIET} onClick={closeMenu}>
+              Close
+            </button>
+          </>
+        )}
+
+        {menuStep === "unmatch" && (
+          <>
+            <p style={POPUP_TEXT}>
+              Unmatch {other.name}? The chat, contact exchange and requests will be deleted for both of you. You'd need to like each other again to match.
+            </p>
+            {menuError && <p style={POPUP_ERROR}>{menuError}</p>}
+            <div style={{ display: "flex", gap: "0.5rem" }}>
+              <button
+                type="button"
+                style={{ ...POPUP_BTN, flex: 1 }}
+                onClick={() => {
+                  setMenuError("");
+                  setMenuStep("menu");
+                }}
+              >
+                Back
+              </button>
+              <button
+                type="button"
+                style={{ ...POPUP_PRIMARY, flex: 1, opacity: busy ? 0.6 : 1 }}
+                disabled={busy}
+                onClick={doUnmatch}
+              >
+                {busy ? "Unmatching..." : "Confirm"}
+              </button>
+            </div>
+          </>
+        )}
+
+        {menuStep === "report" && (
+          <>
+            <p style={{ ...POPUP_TEXT, fontWeight: 700 }}>Why are you reporting {other.name}?</p>
+            <select style={POPUP_SELECT} value={reason} onChange={(e) => setReason(e.target.value)}>
+              <option value="">Choose a reason</option>
+              {REASONS.map((r) => (
+                <option key={r.value} value={r.value}>
+                  {r.label}
+                </option>
+              ))}
+            </select>
+            <p style={{ ...POPUP_TEXT, fontSize: "0.8rem", color: "#7c5c7e" }}>
+              Reporting also blocks {other.name}, ends your match, and hides them from your Browse for 72 hours. The chat is kept for review.
+            </p>
+            {menuError && <p style={POPUP_ERROR}>{menuError}</p>}
+            <div style={{ display: "flex", gap: "0.5rem" }}>
+              <button
+                type="button"
+                style={{ ...POPUP_BTN, flex: 1 }}
+                onClick={() => {
+                  setMenuError("");
+                  setMenuStep("menu");
+                }}
+              >
+                Back
+              </button>
+              <button
+                type="button"
+                style={{ ...POPUP_PRIMARY, flex: 1, opacity: !reason || busy ? 0.6 : 1 }}
+                disabled={!reason || busy}
+                onClick={doReport}
+              >
+                {busy ? "Sending..." : "Report and block"}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+
   return (
     <main className="fade-in mx-auto flex h-[calc(100dvh-13rem)] w-full max-w-2xl flex-col gap-3 overflow-hidden px-3 pt-3 md:h-[calc(100dvh-8.5rem)]">
       <div className="card relative flex shrink-0 items-center gap-3 p-3">
@@ -447,75 +604,6 @@ export default function ConversationPage() {
             <path d="M4 7h16M4 12h16M4 17h16" />
           </svg>
         </button>
-
-        {menuOpen && (
-          <div className="card fade-in absolute right-3 top-full z-30 mt-2 flex w-72 flex-col gap-3 p-4 text-left">
-            {menuStep === "menu" && (
-              <>
-                <button type="button" onClick={() => setMenuStep("unmatch")} className="btn btn-ghost w-full">
-                  Unmatch
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMenuStep("report")}
-                  className="btn btn-ghost w-full"
-                  style={{ color: "var(--brand-dark)" }}
-                >
-                  Report and block
-                </button>
-                <button type="button" onClick={closeMenu} className="btn btn-ghost btn-sm w-full">
-                  Close
-                </button>
-              </>
-            )}
-
-            {menuStep === "unmatch" && (
-              <>
-                <p className="text-sm">
-                  Unmatch {other.name}? The chat, contact exchange and requests will be deleted for both of you. You'd need to like each other again to match.
-                </p>
-                {menuError && <p className="text-sm text-rose-600">{menuError}</p>}
-                <div className="flex gap-2">
-                  <button type="button" onClick={() => setMenuStep("menu")} className="btn btn-ghost btn-sm flex-1">
-                    Back
-                  </button>
-                  <button type="button" onClick={doUnmatch} disabled={busy} className="btn btn-primary btn-sm flex-1">
-                    {busy ? "Unmatching..." : "Confirm unmatch"}
-                  </button>
-                </div>
-              </>
-            )}
-
-            {menuStep === "report" && (
-              <>
-                <p className="text-sm font-semibold">Why are you reporting {other.name}?</p>
-                <select className="field" value={reason} onChange={(e) => setReason(e.target.value)}>
-                  <option value="">Choose a reason</option>
-                  {REASONS.map((r) => (
-                    <option key={r.value} value={r.value}>{r.label}</option>
-                  ))}
-                </select>
-                <p className="text-xs" style={{ color: "var(--muted)" }}>
-                  Reporting also blocks {other.name}, ends your match, and hides them from your Browse for 72 hours. The chat is kept for review.
-                </p>
-                {menuError && <p className="text-sm text-rose-600">{menuError}</p>}
-                <div className="flex gap-2">
-                  <button type="button" onClick={() => setMenuStep("menu")} className="btn btn-ghost btn-sm flex-1">
-                    Back
-                  </button>
-                  <button
-                    type="button"
-                    onClick={doReport}
-                    disabled={!reason || busy}
-                    className="btn btn-primary btn-sm flex-1"
-                  >
-                    {busy ? "Sending..." : "Report and block"}
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        )}
       </div>
 
       <div className="shrink-0">
@@ -643,18 +731,8 @@ export default function ConversationPage() {
           {sending ? "..." : "Send"}
         </button>
       </form>
+
+      {mounted && menuOpen && createPortal(menuPopup, document.body)}
     </main>
   );
-}
-
-// Shown under the name: when they were last active.
-function presenceLabel(iso) {
-  if (!iso) return "Offline";
-  const diff = Date.now() - new Date(iso).getTime();
-  if (diff < ONLINE_WINDOW_MS) return "Active now";
-  const mins = Math.floor(diff / 60000);
-  if (mins < 60) return `Active ${mins}m ago`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `Active ${hours}h ago`;
-  return `Active ${Math.floor(hours / 24)}d ago`;
 }
