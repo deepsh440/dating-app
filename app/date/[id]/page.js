@@ -565,7 +565,7 @@ export default function DatePage() {
             disabled={busy}
             className="btn btn-ghost"
           >
-            Suggest a different place
+            Ask for a different place
           </button>
         </div>
       );

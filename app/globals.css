@@ -397,3 +397,8 @@ html[data-theme="dark"] .btn-ghost {
 html[data-theme="dark"] .btn-ghost:hover {
   background: #3a2a4a;
 }
+/* Popups keep a white panel in dark mode, so their dark text stays readable. */
+html[data-theme="dark"] div[style*="max-width: 20rem"][style*="rgb(255, 255, 255)"] {
+  background: #ffffff !important;
+  color: #2d1b2e;
+}

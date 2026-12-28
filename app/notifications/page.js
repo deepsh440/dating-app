@@ -19,11 +19,18 @@ export default function NotificationsPage() {
   const [status, setStatus] = useState("loading");
   const [items, setItems] = useState([]);
   const [requests, setRequests] = useState([]);
+  const [busyId, setBusyId] = useState(null);
+  const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
     load();
   }, []);
+
+  async function loadPending() {
+    const { data: pending } = await supabase.rpc("my_pending_requests");
+    setRequests(Array.isArray(pending) ? pending : []);
+  }
 
   async function load() {
     try {
@@ -32,19 +39,35 @@ export default function NotificationsPage() {
         setStatus("noUser");
         return;
       }
-      const me = userData.user.id;
-
-      // Date requests you haven't answered yet. These stay here until you answer them.
-      const { data: pending } = await supabase.rpc("my_pending_requests");
-      setRequests(Array.isArray(pending) ? pending : []);
-
-      const list = await loadActivity(me);
+      await loadPending();
+      const list = await loadActivity(userData.user.id);
       setItems(list);
       markSeen();
     } catch (err) {
       setError(err.message);
     }
     setStatus("ready");
+  }
+
+  // Declining removes the request from this list straight away.
+  async function declineRequest(r) {
+    setBusyId(r.otherId);
+    setMessage("");
+    setRequests((prev) => prev.filter((x) => x.otherId !== r.otherId));
+
+    const { error: declineError } = await supabase.rpc("decline_meet_request", {
+      other: r.otherId,
+    });
+    setBusyId(null);
+
+    if (declineError) {
+      setMessage(declineError.message);
+      // If it failed, bring the request back so it isn't lost.
+      await loadPending();
+      return;
+    }
+    setMessage(`You declined ${r.name || "the"} request.`);
+    await loadPending();
   }
 
   if (status === "loading") {
@@ -66,6 +89,12 @@ export default function NotificationsPage() {
 
       {error && <p className="card text-center text-sm text-rose-600">Could not load: {error}</p>}
 
+      {message && (
+        <p className="rounded-full bg-white px-4 py-2 text-center text-sm font-semibold text-rose-600 shadow">
+          {message}
+        </p>
+      )}
+
       <section className="flex flex-col gap-3">
         <p className="text-sm font-bold" style={{ color: "var(--ink)" }}>
           Pending date requests
@@ -76,21 +105,29 @@ export default function NotificationsPage() {
           </p>
         ) : (
           requests.map((r) => (
-            <Link
-              key={r.otherId}
-              href={`/date/${r.otherId}`}
-              className="card flex items-center justify-between gap-3 p-4"
-            >
+            <div key={r.otherId} className="card flex items-center justify-between gap-3 p-4">
               <div className="min-w-0">
                 <p className="truncate font-bold" style={{ color: "var(--ink)" }}>
                   Date request from {r.name || "a match"}
                 </p>
                 <p className="text-xs" style={{ color: "var(--muted)" }}>
-                  Pending. Tap to answer.
+                  Pending. Answer it or decline.
                 </p>
               </div>
-              <span className="btn btn-primary btn-sm shrink-0">Answer</span>
-            </Link>
+              <div className="flex shrink-0 gap-2">
+                <Link href={`/date/${r.otherId}`} className="btn btn-primary btn-sm">
+                  Answer
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => declineRequest(r)}
+                  disabled={busyId === r.otherId}
+                  className="btn btn-ghost btn-sm"
+                >
+                  {busyId === r.otherId ? "..." : "Decline"}
+                </button>
+              </div>
+            </div>
           ))
         )}
       </section>
