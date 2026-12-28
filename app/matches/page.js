@@ -6,6 +6,9 @@ import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
 import { getPhotoUrl } from "../../lib/photos";
 
+// Each notice disappears on its own after this long.
+const NOTICE_SECONDS = 6;
+
 function noticeText(n) {
   const name = n.name || "Your match";
   switch (n.kind) {
@@ -26,7 +29,7 @@ function noticeText(n) {
     case "place_redo":
       return `${name} asked for a different place.`;
     case "plan_agreed":
-      return `${name} agreed to your plan. Add the time and area.`;
+      return `${name} agreed to your plan. Open messages to plan the time.`;
     default:
       return "You have a new date update.";
   }
@@ -50,6 +53,17 @@ export default function MatchesPage() {
     const timer = setInterval(() => refreshLive(), 5000);
     return () => clearInterval(timer);
   }, []);
+
+  // Each notice removes itself after NOTICE_SECONDS.
+  useEffect(() => {
+    if (notices.length === 0) return;
+    const timers = notices.map((n) =>
+      setTimeout(() => {
+        setNotices((prev) => prev.filter((x) => x.id !== n.id));
+      }, NOTICE_SECONDS * 1000)
+    );
+    return () => timers.forEach(clearTimeout);
+  }, [notices]);
 
   async function load() {
     const { data: userData } = await supabase.auth.getUser();
