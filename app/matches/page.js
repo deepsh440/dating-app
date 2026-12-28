@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
@@ -11,11 +11,16 @@ export default function MatchesPage() {
   const [status, setStatus] = useState("loading");
   const [matches, setMatches] = useState([]);
   const [meetStates, setMeetStates] = useState({});
+  const [planned, setPlanned] = useState([]);
+  const [notices, setNotices] = useState([]);
   const [busyId, setBusyId] = useState(null);
   const [message, setMessage] = useState("");
+  const shownNotices = useRef(new Set());
 
   useEffect(() => {
     load();
+    const timer = setInterval(refreshLive, 5000);
+    return () => clearInterval(timer);
   }, []);
 
   async function load() {
@@ -34,6 +39,7 @@ export default function MatchesPage() {
     if (matchIds.length === 0) {
       setMatches([]);
       setMeetStates({});
+      setPlanned([]);
       setStatus("ready");
       return;
     }
@@ -50,23 +56,50 @@ export default function MatchesPage() {
       }))
     );
 
-    // Each person's own plan state with each match. Only your own answers are returned.
+    setMatches(list);
+    setStatus("ready");
+    await refreshLive(list);
+  }
+
+  // Refreshes state that changes over time: each person's own requests, planned pairs, and notices.
+  async function refreshLive(list) {
+    const ids = (list || matches).map((m) => m.id);
+    if (ids.length === 0 && !list) {
+      // Nothing to refresh until the matches have loaded.
+    }
+
     const pairs = await Promise.all(
-      list.map(async (p) => {
+      (list || matches).map(async (p) => {
         const { data } = await supabase.rpc("meet_state", { other: p.id });
         return [p.id, data || {}];
       })
     );
-
     setMeetStates(Object.fromEntries(pairs));
-    setMatches(list);
-    setStatus("ready");
+
+    const { data: pl } = await supabase.rpc("planned_with");
+    setPlanned(Array.isArray(pl) ? pl : []);
+
+    const { data: nt } = await supabase.rpc("my_plan_notices");
+    const fresh = (Array.isArray(nt) ? nt : []).filter((n) => !shownNotices.current.has(n.id));
+    if (fresh.length) {
+      fresh.forEach((n) => shownNotices.current.add(n.id));
+      setNotices((prev) => [...prev, ...fresh]);
+      await supabase.rpc("mark_plan_notices_seen", { ids: fresh.map((n) => n.id) });
+    }
   }
 
-  // You've sent your interest and they haven't yet: show Withdraw in the Plan a date spot.
+  function dismissNotice(id) {
+    setNotices((prev) => prev.filter((n) => n.id !== id));
+  }
+
+  // Your request is in and theirs isn't yet: show Withdraw.
   function isWaiting(id) {
     const st = meetStates[id];
     return !!(st && st.myMeet && st.myIntent && !st.meetRevealed);
+  }
+
+  function isPlanned(id) {
+    return planned.includes(id);
   }
 
   async function withdraw(id) {
@@ -89,6 +122,12 @@ export default function MatchesPage() {
     router.push(`/chat/${m.id}${quote}`);
   }
 
+  function noticeText(n) {
+    if (n.kind === "request_received") return `${n.name || "Your match"} sent you a date request.`;
+    if (n.kind === "both_sent") return `${n.name || "Your match"} also sent a date request. You can plan your date now.`;
+    return "You have a new date update.";
+  }
+
   if (status === "loading") {
     return <main className="p-8 text-center">Loading...</main>;
   }
@@ -105,6 +144,29 @@ export default function MatchesPage() {
   return (
     <main className="fade-in mx-auto flex min-h-screen w-full max-w-6xl flex-col items-center gap-4 px-3 py-6">
       <h1 className="section-title">Your matches</h1>
+
+      {notices.map((n) => (
+        <div
+          key={n.id}
+          className="flex w-full max-w-xl items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 shadow-lg"
+        >
+          <p className="text-sm font-semibold" style={{ color: "var(--ink)" }}>
+            {noticeText(n)}
+          </p>
+          <div className="flex shrink-0 gap-2">
+            <button
+              type="button"
+              onClick={() => router.push(`/date/${n.otherId}`)}
+              className="btn btn-primary btn-sm"
+            >
+              Open
+            </button>
+            <button type="button" onClick={() => dismissNotice(n.id)} className="btn btn-ghost btn-sm">
+              Close
+            </button>
+          </div>
+        </div>
+      ))}
 
       {message && (
         <p className="rounded-full bg-white px-4 py-2 text-center text-sm font-semibold text-rose-600 shadow">
@@ -184,14 +246,21 @@ export default function MatchesPage() {
                   Message
                 </button>
 
-                {isWaiting(m.id) ? (
+                {isPlanned(m.id) ? (
+                  <p
+                    className="w-full rounded-full px-3 py-2 text-center text-xs font-bold text-white"
+                    style={{ background: "linear-gradient(90deg, var(--brand), #ff758f)" }}
+                  >
+                    Already planned a date
+                  </p>
+                ) : isWaiting(m.id) ? (
                   <button
                     type="button"
                     onClick={() => withdraw(m.id)}
                     disabled={busyId === m.id}
                     className="btn btn-ghost btn-sm w-full"
                   >
-                    {busyId === m.id ? "Withdrawing..." : "Withdraw"}
+                    {busyId === m.id ? "Withdrawing..." : "Withdraw date request"}
                   </button>
                 ) : (
                   <Link href={`/date/${m.id}`} className="btn btn-primary btn-sm w-full">

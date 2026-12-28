@@ -125,13 +125,19 @@ async function modelIdeas(sharedInterests, foodPreferences, apiKey) {
 
 export async function POST(request) {
   try {
+    // Read the settings with exact names, so a missing one is reported by name.
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-    if (!url || !anonKey) {
+    const missing = [];
+    if (!url) missing.push("NEXT_PUBLIC_SUPABASE_URL");
+    if (!anonKey) missing.push("NEXT_PUBLIC_SUPABASE_ANON_KEY");
+    if (missing.length) {
       return Response.json(
         {
           error:
-            "The server is missing its Supabase settings. Check the environment variables on Vercel, then redeploy.",
+            "The server cannot see these settings: " +
+            missing.join(", ") +
+            ". On Vercel, check they are under this project's Environment Variables, then redeploy.",
         },
         { status: 500 }
       );
