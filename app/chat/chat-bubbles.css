@@ -1,0 +1,11 @@
+/* Received messages: always white with dark text, in both light and dark themes. */
+.chat-bubble-them {
+  background: #ffffff;
+  color: #2d1b2e;
+  border: 1px solid #f0d6e0;
+}
+
+.chat-quote-them {
+  background: rgba(255, 143, 163, 0.18);
+  color: #7c5c7e;
+}

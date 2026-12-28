@@ -6,6 +6,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "../../../lib/supabase";
 import { getPhotoUrl } from "../../../lib/photos";
 import ContactExchange from "../../../components/ContactExchange";
+import "../chat-bubbles.css";
 
 const REASONS = [
   { value: "harassment", label: "Harassment or abusive messages" },
@@ -25,10 +26,6 @@ const LOVE_BACKDROP = `
   radial-gradient(circle at 85% 75%, rgba(168, 85, 247, 0.20) 0, transparent 42%),
   linear-gradient(160deg, rgba(255, 228, 236, 0.55), rgba(233, 220, 255, 0.55))
 `;
-
-// Received messages always use a white bubble with dark text, in both themes.
-const RECEIVED_BUBBLE = { background: "#ffffff", color: "#2d1b2e" };
-const RECEIVED_QUOTE = { background: "rgba(255,143,163,0.18)", color: "#7c5c7e" };
 
 function HeartsLayer() {
   return (
@@ -555,31 +552,33 @@ export default function ConversationPage() {
             const mine = m.from_id === myId;
             return (
               <div key={m.id} className={`flex flex-col gap-1 ${mine ? "items-end" : "items-start"}`}>
-                <div
-                  className="max-w-[75%] rounded-2xl px-4 py-2 text-sm shadow"
-                  style={
-                    mine
-                      ? { background: "linear-gradient(90deg, var(--brand), #ff758f)", color: "#fff" }
-                      : RECEIVED_BUBBLE
-                  }
-                >
-                  {m.reply_to && (
-                    <div
-                      className="mb-1 rounded-xl px-2 py-1 text-[11px]"
-                      style={
-                        mine
-                          ? { background: "rgba(255,255,255,0.2)", color: "#fff" }
-                          : RECEIVED_QUOTE
-                      }
-                    >
-                      <p className="font-semibold">
-                        {mine ? "You replied to their prompt" : "Replied to your prompt"}
-                      </p>
-                      <p className="truncate">“{m.reply_to.answer}”</p>
-                    </div>
-                  )}
-                  {m.body}
-                </div>
+                {mine ? (
+                  <div
+                    className="max-w-[75%] rounded-2xl px-4 py-2 text-sm shadow"
+                    style={{ background: "linear-gradient(90deg, var(--brand), #ff758f)", color: "#fff" }}
+                  >
+                    {m.reply_to && (
+                      <div
+                        className="mb-1 rounded-xl px-2 py-1 text-[11px]"
+                        style={{ background: "rgba(255,255,255,0.2)", color: "#fff" }}
+                      >
+                        <p className="font-semibold">You replied to their prompt</p>
+                        <p className="truncate">“{m.reply_to.answer}”</p>
+                      </div>
+                    )}
+                    {m.body}
+                  </div>
+                ) : (
+                  <div className="chat-bubble-them max-w-[75%] rounded-2xl px-4 py-2 text-sm shadow">
+                    {m.reply_to && (
+                      <div className="chat-quote-them mb-1 rounded-xl px-2 py-1 text-[11px]">
+                        <p className="font-semibold">Replied to your prompt</p>
+                        <p className="truncate">“{m.reply_to.answer}”</p>
+                      </div>
+                    )}
+                    {m.body}
+                  </div>
+                )}
 
                 {mine && m.id === lastMineId && (
                   <p className="text-[11px] font-semibold" style={{ color: "var(--muted)" }}>
@@ -592,7 +591,7 @@ export default function ConversationPage() {
 
           {otherTyping && (
             <div className="flex justify-start">
-              <div className="flex items-center rounded-2xl bg-white px-4 py-3 shadow">
+              <div className="chat-bubble-them flex items-center rounded-2xl px-4 py-3 shadow">
                 <span className="typing-dots" aria-label={`${other.name} is typing`}>
                   <span />
                   <span />
