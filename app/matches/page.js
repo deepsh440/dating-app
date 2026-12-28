@@ -89,8 +89,24 @@ export default function MatchesPage() {
     }
   }
 
-  function dismissNotice(id) {
-    setNotices((prev) => prev.filter((n) => n.id !== id));
+  // Closing a request notice without opening it counts as declining it.
+  // Closing any other notice just hides it.
+  async function closeNotice(n) {
+    setNotices((prev) => prev.filter((x) => x.id !== n.id));
+
+    if (n.kind === "request_received") {
+      const { error } = await supabase.rpc("decline_meet_request", { other: n.otherId });
+      if (error) {
+        setMessage(error.message);
+        return;
+      }
+      await refreshLive();
+    }
+  }
+
+  function openNotice(n) {
+    setNotices((prev) => prev.filter((x) => x.id !== n.id));
+    router.push(`/date/${n.otherId}`);
   }
 
   // Your request is in and theirs isn't yet: show Withdraw.
@@ -157,16 +173,12 @@ export default function MatchesPage() {
           </p>
           <div className="flex shrink-0 gap-2">
             {n.kind !== "declined" && (
-              <button
-                type="button"
-                onClick={() => router.push(`/date/${n.otherId}`)}
-                className="btn btn-primary btn-sm"
-              >
+              <button type="button" onClick={() => openNotice(n)} className="btn btn-primary btn-sm">
                 Open
               </button>
             )}
-            <button type="button" onClick={() => dismissNotice(n.id)} className="btn btn-ghost btn-sm">
-              Close
+            <button type="button" onClick={() => closeNotice(n)} className="btn btn-ghost btn-sm">
+              {n.kind === "request_received" ? "Decline" : "Close"}
             </button>
           </div>
         </div>
