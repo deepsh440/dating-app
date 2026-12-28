@@ -19,15 +19,43 @@ const ONLINE_WINDOW_MS = 60000;
 const TYPING_WINDOW_MS = 5000;
 const TYPING_SEND_GAP_MS = 2000;
 
-function presenceLabel(iso) {
-  if (!iso) return "Offline";
-  const diff = Date.now() - new Date(iso).getTime();
-  if (diff < ONLINE_WINDOW_MS) return "Active now";
-  const mins = Math.floor(diff / 60000);
-  if (mins < 60) return `Active ${mins}m ago`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `Active ${hours}h ago`;
-  return `Active ${Math.floor(hours / 24)}d ago`;
+// Soft romantic backdrop behind the messages. Same in light and dark themes.
+const LOVE_BACKDROP = `
+  radial-gradient(circle at 15% 20%, rgba(255, 143, 163, 0.22) 0, transparent 40%),
+  radial-gradient(circle at 85% 75%, rgba(168, 85, 247, 0.20) 0, transparent 42%),
+  linear-gradient(160deg, rgba(255, 228, 236, 0.55), rgba(233, 220, 255, 0.55))
+`;
+
+function HeartsLayer() {
+  return (
+    <svg
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.18]"
+      viewBox="0 0 400 400"
+      preserveAspectRatio="xMidYMid slice"
+    >
+      <path
+        d="M60 90c-6-10-20-6-17 6 2 8 17 16 17 16s15-8 17-16c3-12-11-16-17-6z"
+        fill="#ff4d6d"
+      />
+      <path
+        d="M330 70c-5-8-16-5-14 5 2 6 14 13 14 13s12-7 14-13c2-10-9-13-14-5z"
+        fill="#c084fc"
+      />
+      <path
+        d="M300 330c-6-10-20-6-17 6 2 8 17 16 17 16s15-8 17-16c3-12-11-16-17-6z"
+        fill="#ff8fa3"
+      />
+      <path
+        d="M40 320c-4-7-13-4-11 4 2 5 11 11 11 11s9-6 11-11c2-8-7-11-11-4z"
+        fill="#a855f7"
+      />
+      <path
+        d="M200 40c-4-7-13-4-11 4 2 5 11 11 11 11s9-6 11-11c2-8-7-11-11-4z"
+        fill="#ff8fa3"
+      />
+    </svg>
+  );
 }
 
 export default function ConversationPage() {
@@ -507,62 +535,67 @@ export default function ConversationPage() {
 
       <section
         ref={listRef}
-        className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto rounded-2xl bg-white/60 p-3"
+        className="relative flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto rounded-2xl p-3"
+        style={{ background: LOVE_BACKDROP, border: "1px solid rgba(255, 143, 163, 0.25)" }}
       >
-        {messages.length === 0 && !otherTyping && (
-          <p className="my-auto text-center" style={{ color: "var(--muted)" }}>
-            Say hello to {other.name}!
-          </p>
-        )}
+        <HeartsLayer />
 
-        {messages.map((m) => {
-          const mine = m.from_id === myId;
-          return (
-            <div key={m.id} className={`flex flex-col gap-1 ${mine ? "items-end" : "items-start"}`}>
-              <div
-                className="max-w-[75%] rounded-2xl px-4 py-2 text-sm shadow"
-                style={{
-                  background: mine ? "linear-gradient(90deg, var(--brand), #ff758f)" : "#f5e9ff",
-                  color: mine ? "#fff" : "var(--ink)",
-                }}
-              >
-                {m.reply_to && (
-                  <div
-                    className="mb-1 rounded-xl px-2 py-1 text-[11px]"
-                    style={{
-                      background: mine ? "rgba(255,255,255,0.2)" : "rgba(255,255,255,0.7)",
-                      color: mine ? "#fff" : "var(--muted)",
-                    }}
-                  >
-                    <p className="font-semibold">
-                      {mine ? "You replied to their prompt" : "Replied to your prompt"}
-                    </p>
-                    <p className="truncate">“{m.reply_to.answer}”</p>
-                  </div>
+        <div className="relative z-10 flex flex-col gap-3">
+          {messages.length === 0 && !otherTyping && (
+            <p className="my-auto text-center" style={{ color: "var(--muted)" }}>
+              Say hello to {other.name}!
+            </p>
+          )}
+
+          {messages.map((m) => {
+            const mine = m.from_id === myId;
+            return (
+              <div key={m.id} className={`flex flex-col gap-1 ${mine ? "items-end" : "items-start"}`}>
+                <div
+                  className="max-w-[75%] rounded-2xl px-4 py-2 text-sm shadow"
+                  style={{
+                    background: mine ? "linear-gradient(90deg, var(--brand), #ff758f)" : "#ffffff",
+                    color: mine ? "#fff" : "#2d1b2e",
+                  }}
+                >
+                  {m.reply_to && (
+                    <div
+                      className="mb-1 rounded-xl px-2 py-1 text-[11px]"
+                      style={{
+                        background: mine ? "rgba(255,255,255,0.2)" : "rgba(255,143,163,0.18)",
+                        color: mine ? "#fff" : "#7c5c7e",
+                      }}
+                    >
+                      <p className="font-semibold">
+                        {mine ? "You replied to their prompt" : "Replied to your prompt"}
+                      </p>
+                      <p className="truncate">“{m.reply_to.answer}”</p>
+                    </div>
+                  )}
+                  {m.body}
+                </div>
+
+                {mine && m.id === lastMineId && (
+                  <p className="text-[11px] font-semibold" style={{ color: "var(--muted)" }}>
+                    {m.read_at ? "Seen" : "Sent"}
+                  </p>
                 )}
-                {m.body}
               </div>
+            );
+          })}
 
-              {mine && m.id === lastMineId && (
-                <p className="text-[11px] font-semibold" style={{ color: "var(--muted)" }}>
-                  {m.read_at ? "Seen" : "Sent"}
-                </p>
-              )}
+          {otherTyping && (
+            <div className="flex justify-start">
+              <div className="flex items-center rounded-2xl bg-white px-4 py-3 shadow">
+                <span className="typing-dots" aria-label={`${other.name} is typing`}>
+                  <span />
+                  <span />
+                  <span />
+                </span>
+              </div>
             </div>
-          );
-        })}
-
-        {otherTyping && (
-          <div className="flex justify-start">
-            <div className="flex items-center rounded-2xl px-4 py-3 shadow" style={{ background: "#f5e9ff" }}>
-              <span className="typing-dots" aria-label={`${other.name} is typing`}>
-                <span />
-                <span />
-                <span />
-              </span>
-            </div>
-          </div>
-        )}
+          )}
+        </div>
       </section>
 
       {error && (
@@ -607,4 +640,16 @@ export default function ConversationPage() {
       </form>
     </main>
   );
+}
+
+// Shown under the name: when they were last active.
+function presenceLabel(iso) {
+  if (!iso) return "Offline";
+  const diff = Date.now() - new Date(iso).getTime();
+  if (diff < ONLINE_WINDOW_MS) return "Active now";
+  const mins = Math.floor(diff / 60000);
+  if (mins < 60) return `Active ${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `Active ${hours}h ago`;
+  return `Active ${Math.floor(hours / 24)}d ago`;
 }
