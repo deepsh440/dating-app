@@ -6,32 +6,23 @@ import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
 import { getPhotoUrl } from "../../lib/photos";
 
-// Each notice disappears on its own after this long.
-const NOTICE_SECONDS = 6;
+// A date request pop-up disappears after this long. It stays in the bell until it's answered.
+const REQUEST_POPUP_SECONDS = 6;
 
-function noticeText(n) {
+// Only these kinds of update show as a pop-up here. Plan updates appear on the plan page itself.
+const POPUP_KINDS = ["request_received", "both_sent", "declined"];
+
+function requestText(n) {
   const name = n.name || "Your match";
   switch (n.kind) {
     case "request_received":
       return `${name} sent you a date request.`;
     case "both_sent":
-      return `${name} also sent a date request. You can plan your date now.`;
+      return `${name} also sent a date request.`;
     case "declined":
       return `${name} declined your date request.`;
-    case "activity_chosen":
-      return `${name} picked an activity for your date. Open to say yes or suggest another.`;
-    case "activity_accepted":
-      return `${name} is in for the activity. Now choose the place.`;
-    case "activity_redo":
-      return `${name} asked for a different activity.`;
-    case "place_chosen":
-      return `${name} picked a place. Open to say yes or suggest another.`;
-    case "place_redo":
-      return `${name} asked for a different place.`;
-    case "plan_agreed":
-      return `${name} agreed to your plan. Open messages to plan the time.`;
     default:
-      return "You have a new date update.";
+      return "";
   }
 }
 
@@ -41,7 +32,7 @@ export default function MatchesPage() {
   const [matches, setMatches] = useState([]);
   const [meetStates, setMeetStates] = useState({});
   const [planned, setPlanned] = useState([]);
-  const [notices, setNotices] = useState([]);
+  const [popups, setPopups] = useState([]);
   const [busyId, setBusyId] = useState(null);
   const [message, setMessage] = useState("");
   const matchesRef = useRef([]);
@@ -49,21 +40,20 @@ export default function MatchesPage() {
 
   useEffect(() => {
     load();
-    // Reads the current match list through a ref, so it never uses an old copy.
     const timer = setInterval(() => refreshLive(), 5000);
     return () => clearInterval(timer);
   }, []);
 
-  // Each notice removes itself after NOTICE_SECONDS.
+  // Each pop-up removes itself after a few seconds. The request remains in the bell.
   useEffect(() => {
-    if (notices.length === 0) return;
-    const timers = notices.map((n) =>
+    if (popups.length === 0) return;
+    const timers = popups.map((n) =>
       setTimeout(() => {
-        setNotices((prev) => prev.filter((x) => x.id !== n.id));
-      }, NOTICE_SECONDS * 1000)
+        setPopups((prev) => prev.filter((x) => x.id !== n.id));
+      }, REQUEST_POPUP_SECONDS * 1000)
     );
     return () => timers.forEach(clearTimeout);
-  }, [notices]);
+  }, [popups]);
 
   async function load() {
     const { data: userData } = await supabase.auth.getUser();
@@ -105,7 +95,6 @@ export default function MatchesPage() {
     await refreshLive(list);
   }
 
-  // Refreshes request state, planned pairs and notices. Uses the ref, so the list is always current.
   async function refreshLive(listArg) {
     const source = listArg || matchesRef.current;
 
@@ -120,20 +109,25 @@ export default function MatchesPage() {
     const { data: pl } = await supabase.rpc("planned_with");
     setPlanned(Array.isArray(pl) ? pl : []);
 
+    // Only request-related updates become pop-ups. Each one is shown once.
     const { data: nt } = await supabase.rpc("my_plan_notices");
-    const fresh = (Array.isArray(nt) ? nt : []).filter((n) => !shownNotices.current.has(n.id));
+    const fresh = (Array.isArray(nt) ? nt : []).filter(
+      (n) => POPUP_KINDS.includes(n.kind) && !shownNotices.current.has(n.id)
+    );
     if (fresh.length) {
       fresh.forEach((n) => shownNotices.current.add(n.id));
-      setNotices((prev) => [...prev, ...fresh]);
-      await supabase.rpc("mark_plan_notices_seen", { ids: fresh.map((n) => n.id) });
+      setPopups((prev) => [...prev, ...fresh]);
+    }
+    // Every notice is marked as seen, so it doesn't come back as a pop-up again.
+    const everything = Array.isArray(nt) ? nt : [];
+    if (everything.length) {
+      await supabase.rpc("mark_plan_notices_seen", { ids: everything.map((n) => n.id) });
     }
   }
 
-  // Closing a request notice without opening it counts as declining it.
-  // Closing any other notice just hides it.
-  async function closeNotice(n) {
-    setNotices((prev) => prev.filter((x) => x.id !== n.id));
-
+  // Closing a request pop-up without opening it counts as declining it.
+  async function closePopup(n) {
+    setPopups((prev) => prev.filter((x) => x.id !== n.id));
     if (n.kind === "request_received") {
       const { error } = await supabase.rpc("decline_meet_request", { other: n.otherId });
       if (error) {
@@ -144,12 +138,11 @@ export default function MatchesPage() {
     }
   }
 
-  function openNotice(n) {
-    setNotices((prev) => prev.filter((x) => x.id !== n.id));
+  function openPopup(n) {
+    setPopups((prev) => prev.filter((x) => x.id !== n.id));
     router.push(`/date/${n.otherId}`);
   }
 
-  // Your request is in and theirs isn't yet: show Withdraw.
   function isWaiting(id) {
     const st = meetStates[id];
     return !!(st && st.myMeet && st.myIntent && !st.meetRevealed);
@@ -171,7 +164,6 @@ export default function MatchesPage() {
     await refreshLive();
   }
 
-  // Opens the conversation. A reply passes the prompt in the address, so the chat can quote it.
   function openConversation(m, prompt) {
     const quote = prompt
       ? `?prompt=${encodeURIComponent(prompt.prompt)}&answer=${encodeURIComponent(prompt.answer)}`
@@ -196,21 +188,21 @@ export default function MatchesPage() {
     <main className="fade-in mx-auto flex min-h-screen w-full max-w-6xl flex-col items-center gap-4 px-3 py-6">
       <h1 className="section-title">Your matches</h1>
 
-      {notices.map((n) => (
+      {popups.map((n) => (
         <div
           key={n.id}
           className="flex w-full max-w-xl items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 shadow-lg"
         >
           <p className="text-sm font-semibold" style={{ color: "var(--ink)" }}>
-            {noticeText(n)}
+            {requestText(n)}
           </p>
           <div className="flex shrink-0 gap-2">
             {n.kind !== "declined" && (
-              <button type="button" onClick={() => openNotice(n)} className="btn btn-primary btn-sm">
+              <button type="button" onClick={() => openPopup(n)} className="btn btn-primary btn-sm">
                 Open
               </button>
             )}
-            <button type="button" onClick={() => closeNotice(n)} className="btn btn-ghost btn-sm">
+            <button type="button" onClick={() => closePopup(n)} className="btn btn-ghost btn-sm">
               {n.kind === "request_received" ? "Decline" : "Close"}
             </button>
           </div>

@@ -41,6 +41,10 @@ function isLink(v) {
   return /^https?:\/\//i.test(v || "");
 }
 
+function timeNow() {
+  return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
 function Banner({ tone, children }) {
   const styles = {
     good: { background: "#ecfdf5", color: "#047857", border: "1px solid #a7f3d0" },
@@ -100,6 +104,9 @@ export default function DatePage() {
   const [noteDraft, setNoteDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  // Shown on the plan page when the other person acts, and cleared when you act.
+  const [update, setUpdate] = useState(null);
+  const lastStage = useState({ stage: null, feedback: null, activity: null })[0];
 
   useEffect(() => {
     init();
@@ -141,13 +148,46 @@ export default function DatePage() {
     setStatus("ready");
 
     const { data: p } = await supabase.rpc("date_plan_state", { other: otherId });
-    if (p) setPlan(p);
+    if (p) {
+      setPlan(p);
+      noteChanges(p);
+    }
   }
 
-  // Runs one database step, shows any error, clears the drafts on success, and refreshes.
+  // Works out what the other person just did, by comparing with the last state seen.
+  function noteChanges(p) {
+    const name = firstName(other?.name);
+    const before = lastStage;
+    const stageNow = p.status;
+
+    if (before.stage !== null && before.stage !== stageNow && p.iAmRequester) {
+      if (before.stage === "confirm_activity" && stageNow === "choose_activity") {
+        setUpdate({ tone: "redo", text: `${name} asked for a different activity${p.feedback ? `: "${p.feedback}"` : "."}`, at: timeNow() });
+      } else if (before.stage === "confirm_activity" && stageNow === "choose_place") {
+        setUpdate({ tone: "good", text: `${name} said yes to this activity. Now choose the place.`, at: timeNow() });
+      } else if (before.stage === "confirm_place" && stageNow === "choose_place") {
+        setUpdate({ tone: "redo", text: `${name} asked for a different place${p.feedback ? `: "${p.feedback}"` : "."}`, at: timeNow() });
+      } else if (before.stage === "confirm_place" && stageNow === "agreed") {
+        setUpdate({ tone: "good", text: `${name} agreed to the place. The plan is set.`, at: timeNow() });
+      }
+    }
+
+    if (!before.stage && stageNow === "confirm_activity" && !p.iAmRequester) {
+      setUpdate({ tone: "info", text: `${name} chose an activity for you. Are you in?`, at: timeNow() });
+    }
+    if (!before.stage && stageNow === "confirm_place" && !p.iAmRequester) {
+      setUpdate({ tone: "info", text: `${name} picked a place. Are you in?`, at: timeNow() });
+    }
+
+    lastStage.stage = stageNow;
+    lastStage.feedback = p.feedback;
+    lastStage.activity = p.activityIdx;
+  }
+
   async function step(call, onSuccess) {
     setBusy(true);
     setMessage("");
+    setUpdate(null);
     const { error } = await call();
     setBusy(false);
     if (error) {
@@ -159,7 +199,6 @@ export default function DatePage() {
     return true;
   }
 
-  // Sent means: you chose "I'd like to meet" and an answer, and pressed Sent.
   const sent = !!(meet && meet.myMeet && meet.myIntent);
   const meetOn = sent || pendingMeet;
   const intentOn = sent ? meet?.myIntent : pendingIntent;
@@ -196,34 +235,26 @@ export default function DatePage() {
     );
   }
 
-  async function getIdeas() {
+  async function requestIdeas() {
     setBusy(true);
     setMessage("");
+    setUpdate(null);
 
     const { data: session } = await supabase.auth.getSession();
     const token = session.session?.access_token || "";
 
-    let res;
-    let body = {};
     try {
-      res = await fetch("/api/date-ideas", {
+      const res = await fetch("/api/date-ideas", {
         method: "POST",
         headers: { "content-type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ otherId }),
       });
-      body = await res.json().catch(() => ({}));
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) setMessage(body.error || `Server error (${res.status}).`);
     } catch (err) {
-      setBusy(false);
       setMessage("Could not reach the server: " + err.message);
-      return;
     }
-
     setBusy(false);
-
-    if (!res.ok) {
-      setMessage(body.error || `The server returned an error (${res.status}).`);
-      return;
-    }
     await load();
   }
 
@@ -257,45 +288,17 @@ export default function DatePage() {
     );
   }
 
-  // The sender's view of what the receiver just did. Shown until the sender acts again.
-  function receiverReply() {
-    if (!plan || !plan.iAmRequester) return null;
-    const name = firstName(other.name);
-    if (plan.status === "choose_activity" && plan.feedback) {
-      return (
-        <Banner tone="redo">
-          {name} asked for a different activity{plan.feedback ? `: "${plan.feedback}"` : "."} Choose another below.
-        </Banner>
-      );
-    }
-    if (plan.status === "choose_place" && plan.feedback) {
-      return (
-        <Banner tone="redo">
-          {name} asked for a different place{plan.feedback ? `: "${plan.feedback}"` : "."} Choose another below.
-        </Banner>
-      );
-    }
-    if (plan.status === "choose_place") {
-      return <Banner tone="good">{name} said yes to this activity. Now choose the place.</Banner>;
-    }
-    return null;
-  }
-
-  function planNotes() {
-    const name = firstName(other.name);
+  // Shows what the other person did, inside the plan page. Stays until you act again.
+  function updateBanner() {
+    if (!update) return null;
     return (
-      <>
-        {plan?.iAmRequester && plan.status === "confirm_activity" && (
-          <Banner tone="info">Sent to {name}. Waiting for their answer.</Banner>
-        )}
-        {plan?.iAmRequester && plan.status === "confirm_place" && (
-          <Banner tone="info">Place sent to {name}. Waiting for their answer.</Banner>
-        )}
-      </>
+      <Banner tone={update.tone}>
+        <span>{update.text}</span>
+        <span className="ml-2 text-xs font-normal opacity-70">{update.at}</span>
+      </Banner>
     );
   }
 
-  // The planning steps, always led by the person who sent their request first.
   function renderPlanning() {
     if (!plan) {
       return <p className="text-sm" style={{ color: "var(--muted)" }}>Loading the plan...</p>;
@@ -307,47 +310,13 @@ export default function DatePage() {
     const ideas = plan.ideas || [];
     const feedback = plan.feedback;
 
-    const noteBox = (placeholder) => (
-      <textarea
-        className="field"
-        rows={2}
-        maxLength={200}
-        placeholder={placeholder}
-        value={noteDraft}
-        onChange={(e) => setNoteDraft(e.target.value)}
-      />
-    );
-
     if (stage === "none") {
       return mine ? (
         <div className="flex flex-col gap-2">
           <p className="text-sm" style={{ color: "var(--muted)" }}>
             You sent your request first, so you start the plan.
           </p>
-          <button
-            type="button"
-            onClick={async () => {
-              setBusy(true);
-              setMessage("");
-              const { data: session } = await supabase.auth.getSession();
-              const token = session.session?.access_token || "";
-              try {
-                const res = await fetch("/api/date-ideas", {
-                  method: "POST",
-                  headers: { "content-type": "application/json", Authorization: `Bearer ${token}` },
-                  body: JSON.stringify({ otherId }),
-                });
-                const body = await res.json().catch(() => ({}));
-                if (!res.ok) setMessage(body.error || `Server error (${res.status}).`);
-              } catch (err) {
-                setMessage("Could not reach the server: " + err.message);
-              }
-              setBusy(false);
-              await load();
-            }}
-            disabled={busy}
-            className="btn btn-primary"
-          >
+          <button type="button" onClick={requestIdeas} disabled={busy} className="btn btn-primary">
             {busy ? "Thinking..." : "Get three date ideas"}
           </button>
         </div>
@@ -368,7 +337,10 @@ export default function DatePage() {
       }
       return (
         <div className="flex flex-col gap-3">
-          {receiverReply()}
+          {updateBanner()}
+          {feedback && !update && (
+            <Banner tone="redo">{name} asked for a different activity: "{feedback}"</Banner>
+          )}
           {ideas.map((idea, i) => (
             <ActivityCard key={i} idea={idea}>
               <button
@@ -389,7 +361,8 @@ export default function DatePage() {
       if (mine) {
         return (
           <div className="flex flex-col gap-3">
-            {planNotes()}
+            {updateBanner()}
+            <Banner tone="info">Sent to {name}. Waiting for their answer.</Banner>
             {ideas.map((idea, i) =>
               i === plan.activityIdx ? (
                 <ActivityCard key={i} idea={idea} highlighted>
@@ -415,6 +388,7 @@ export default function DatePage() {
       }
       return (
         <div className="flex flex-col gap-3">
+          {updateBanner()}
           <p className="text-sm font-semibold" style={{ color: "var(--ink)" }}>
             {name} chose this activity. Are you in?
           </p>
@@ -450,15 +424,18 @@ export default function DatePage() {
     if (stage === "choose_place") {
       return (
         <div className="flex flex-col gap-3">
+          {updateBanner()}
           {chosen && <ActivityCard idea={chosen} highlighted />}
-          {mine ? receiverReply() : null}
           {!mine && (
             <Banner tone="good">You said yes to this activity. Waiting for {name} to choose the place.</Banner>
           )}
           {mine && (
             <>
+              {feedback && !update && (
+                <Banner tone="redo">{name} asked for a different place: "{feedback}"</Banner>
+              )}
               <p className="text-sm font-semibold" style={{ color: "var(--ink)" }}>
-                Now choose the place.
+                Activity agreed. Now choose the place.
               </p>
               {chosen && (
                 <a
@@ -498,13 +475,15 @@ export default function DatePage() {
       if (mine) {
         return (
           <div className="flex flex-col gap-3">
-            {planNotes()}
+            {updateBanner()}
+            <Banner tone="info">You sent this place. Waiting for {name} to say yes.</Banner>
             <PlaceView value={plan.placeText} />
           </div>
         );
       }
       return (
         <div className="flex flex-col gap-3">
+          {updateBanner()}
           <p className="text-sm font-semibold" style={{ color: "var(--ink)" }}>
             {name} picked this place. Are you in?
           </p>
@@ -540,6 +519,7 @@ export default function DatePage() {
     if (stage === "agreed") {
       return (
         <div className="flex flex-col gap-4">
+          {updateBanner()}
           <Banner tone="good">Plan agreed: {chosen?.title}</Banner>
 
           <div className="flex flex-col gap-2">
