@@ -51,10 +51,6 @@ function timeNow() {
   return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
-function quoted(text) {
-  return text ? ` "${text}"` : "";
-}
-
 function Banner({ tone, children }) {
   const styles = {
     good: { background: "#ecfdf5", color: "#047857", border: "1px solid #a7f3d0" },
@@ -64,6 +60,21 @@ function Banner({ tone, children }) {
   return (
     <div className="rounded-2xl p-3 text-sm font-semibold" style={styles[tone] || styles.info}>
       {children}
+    </div>
+  );
+}
+
+// A note on its own line, under a label, so it reads as something the person added.
+function NoteBlock({ who, where, note }) {
+  if (!note) return null;
+  return (
+    <div className="rounded-2xl border p-3" style={{ borderColor: "#fbcfe8", background: "#fdf2f8" }}>
+      <p className="text-xs font-bold" style={{ color: "#9d174d" }}>
+        {who} added a note{where ? ` on the ${where}` : ""}:
+      </p>
+      <p className="mt-1 text-sm" style={{ color: "#2d1b2e" }}>
+        {note}
+      </p>
     </div>
   );
 }
@@ -193,13 +204,13 @@ export default function DatePage() {
 
     if (p.iAmRequester) {
       if (before === "confirm_activity" && now === "choose_activity") {
-        setUpdate({ tone: "redo", text: `${name} asked for a different activity${quoted(p.feedback)}`, at: timeNow() });
+        setUpdate({ tone: "redo", text: `${name} asked for a different activity`, feedback: p.feedback, at: timeNow() });
       } else if (before === "confirm_activity" && now === "choose_place") {
-        setUpdate({ tone: "good", text: `${name} said yes to this activity${quoted(p.activityNote)}. Now choose the place.`, at: timeNow() });
+        setUpdate({ tone: "good", text: `${name} said yes to this activity. Now choose the place.`, note: p.activityNote, noteWhere: "activity", at: timeNow() });
       } else if (before === "confirm_place" && now === "choose_place") {
-        setUpdate({ tone: "redo", text: `${name} asked for a different place${quoted(p.feedback)}`, at: timeNow() });
+        setUpdate({ tone: "redo", text: `${name} asked for a different place`, feedback: p.feedback, at: timeNow() });
       } else if (before === "confirm_place" && now === "agreed") {
-        setUpdate({ tone: "good", text: `${name} agreed to the place${quoted(p.placeNote)}. The plan is set.`, at: timeNow() });
+        setUpdate({ tone: "good", text: `${name} agreed to the place. The plan is set.`, note: p.placeNote, noteWhere: "place", at: timeNow() });
       }
     } else {
       if (now === "confirm_activity") {
@@ -315,13 +326,22 @@ export default function DatePage() {
     );
   }
 
+  // Shows what the other person did, with any note on its own line. Stays until you act again.
   function updateBanner() {
     if (!update) return null;
     return (
-      <Banner tone={update.tone}>
-        <span>{update.text}</span>
-        <span className="ml-2 text-xs font-normal opacity-70">{update.at}</span>
-      </Banner>
+      <div className="flex flex-col gap-2">
+        <Banner tone={update.tone}>
+          <span>{update.text}</span>
+          <span className="ml-2 text-xs font-normal opacity-70">{update.at}</span>
+        </Banner>
+        {update.feedback && (
+          <NoteBlock who={firstName(other?.name)} note={update.feedback} where={null} />
+        )}
+        {update.note && (
+          <NoteBlock who={firstName(other?.name)} note={update.note} where={update.noteWhere} />
+        )}
+      </div>
     );
   }
 
@@ -365,7 +385,10 @@ export default function DatePage() {
         <div className="flex flex-col gap-3">
           {updateBanner()}
           {feedback && !update && (
-            <Banner tone="redo">{name} asked for a different activity{quoted(feedback)}</Banner>
+            <div className="flex flex-col gap-2">
+              <Banner tone="redo">{name} asked for a different activity</Banner>
+              <NoteBlock who={name} note={feedback} where={null} />
+            </div>
           )}
           {ideas.map((idea, i) => (
             <ActivityCard key={i} idea={idea}>
@@ -453,7 +476,7 @@ export default function DatePage() {
           {updateBanner()}
           {chosen && <ActivityCard idea={chosen} highlighted />}
           {mine && plan.activityNote && !update && (
-            <Banner tone="info">{name} said yes to this activity with a note: "{plan.activityNote}"</Banner>
+            <NoteBlock who={name} where="activity" note={plan.activityNote} />
           )}
           {!mine && (
             <Banner tone="good">You said yes to this activity. Waiting for {name} to choose the place.</Banner>
@@ -461,7 +484,10 @@ export default function DatePage() {
           {mine && (
             <>
               {feedback && !update && (
-                <Banner tone="redo">{name} asked for a different place{quoted(feedback)}</Banner>
+                <div className="flex flex-col gap-2">
+                  <Banner tone="redo">{name} asked for a different place</Banner>
+                  <NoteBlock who={name} note={feedback} where={null} />
+                </div>
               )}
               <p className="text-sm font-semibold" style={{ color: "var(--ink)" }}>
                 Activity agreed. Now choose the place.
@@ -551,15 +577,11 @@ export default function DatePage() {
           {updateBanner()}
           <Banner tone="good">Plan agreed: {chosen?.title}</Banner>
 
-          {mine && !update && (plan.activityNote || plan.placeNote) && (
-            <div className="flex flex-col gap-2">
-              {plan.activityNote && (
-                <Banner tone="info">Note from {name} on the activity: "{plan.activityNote}"</Banner>
-              )}
-              {plan.placeNote && (
-                <Banner tone="info">Note from {name} on the place: "{plan.placeNote}"</Banner>
-              )}
-            </div>
+          {mine && !update && plan.activityNote && (
+            <NoteBlock who={name} where="activity" note={plan.activityNote} />
+          )}
+          {mine && !update && plan.placeNote && (
+            <NoteBlock who={name} where="place" note={plan.placeNote} />
           )}
 
           <div className="flex flex-col gap-2">

@@ -28,7 +28,7 @@ const LOVE_BACKDROP = `
   linear-gradient(160deg, rgba(255, 228, 236, 0.55), rgba(233, 220, 255, 0.55))
 `;
 
-// Popup styles are set inline with fixed colours, so the theme can't change them.
+// Popup styles use fixed colours, so the theme can't change them.
 const POPUP_BTN = {
   width: "100%",
   padding: "0.7rem 1rem",
@@ -52,6 +52,7 @@ const POPUP_QUIET = {
   color: "#7c5c7e",
 };
 const POPUP_TEXT = { color: "#2d1b2e", fontSize: "0.9rem", margin: 0 };
+const POPUP_MUTED = { color: "#7c5c7e", fontSize: "0.8rem", margin: 0 };
 const POPUP_ERROR = { color: "#e11d48", fontSize: "0.85rem", margin: 0, fontWeight: 600 };
 const POPUP_SELECT = {
   width: "100%",
@@ -496,8 +497,9 @@ export default function ConversationPage() {
 
         {menuStep === "unmatch" && (
           <>
+            <p style={{ ...POPUP_TEXT, fontWeight: 700 }}>Unmatch {other.name}?</p>
             <p style={POPUP_TEXT}>
-              Unmatch {other.name}? The chat, contact exchange and requests will be deleted for both of you. You'd need to like each other again to match.
+              The chat, contact exchange and requests will be deleted for both of you. You can match again later if you both like each other.
             </p>
             {menuError && <p style={POPUP_ERROR}>{menuError}</p>}
             <div style={{ display: "flex", gap: "0.5rem" }}>
@@ -534,7 +536,7 @@ export default function ConversationPage() {
                 </option>
               ))}
             </select>
-            <p style={{ ...POPUP_TEXT, fontSize: "0.8rem", color: "#7c5c7e" }}>
+            <p style={POPUP_MUTED}>
               Reporting also blocks {other.name}, ends your match, and hides them from your Browse for 72 hours. The chat is kept for review.
             </p>
             {menuError && <p style={POPUP_ERROR}>{menuError}</p>}
