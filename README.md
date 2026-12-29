@@ -1,36 +1,43 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+# Dating App
 
-## Getting Started
+A verified dating app built with Next.js, Supabase and Vercel. It focuses on trust and intent: every profile passes a selfie check, contact details are shared only with consent, and matches can plan a date together step by step.
 
-First, run the development server:
+**Live app:** https://dating-app-flax-rho.vercel.app
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Features
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- Signup with consent, email confirmation, and onboarding in five steps, plus optional profile prompts
+- Browse with a transparent match score and a "Why you match" breakdown
+- Likes with a daily limit, a 10-second undo, and match detection
+- Chat with typing indicators, online status and read receipts
+- Consent-based contact exchange: each person adds a 10-digit mobile number, and both are revealed only after both accept
+- Date planning: private interest and intent, then a step-by-step plan led by the first sender, with ideas, a place from Google Maps, and agreement before the plan is shared
+- Safety tools: unmatch, report and block (72-hour hide), and three-step account deletion
+- Light and dark themes, and a forgot-password flow
 
-You can start editing the page by modifying `app/page.js`. The page auto-updates as you edit the file.
+## Tech stack
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Next.js (App Router), Tailwind CSS, Supabase (Postgres, Auth, Storage, row-level security and database functions), Didit (selfie verification), and Vercel (hosting).
 
-## Learn More
+## Running locally
 
-To learn more about Next.js, take a look at the following resources:
+1. Clone the repository and run `npm install`.
+2. Create a file named `.env.local` in the project folder, with these variables and your own values. Never commit this file.
+   - `NEXT_PUBLIC_SUPABASE_URL`
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+   - `SUPABASE_SECRET_KEY` (used only on the server)
+   - `DIDIT_API_KEY` and `DIDIT_WORKFLOW_ID` (Didit sandbox)
+   - `ANTHROPIC_API_KEY` (optional; without it, the app uses built-in date ideas)
+3. Run `npm run dev` and open http://localhost:3000.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Notes
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- The selfie check currently runs in Didit's sandbox, so it does not yet verify real faces. A live check is planned.
+- The database tables, policies and functions are set up in Supabase. Their SQL is not yet included in this repository.
+- Demo accounts for review are shared separately, not in this repository.
 
-## Deploy on Vercel
+## Project structure
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `app/`: pages and API routes
+- `components/`: shared UI, including chat, contact exchange and popups
+- `lib/`: Supabase client, match score and photo helpers
