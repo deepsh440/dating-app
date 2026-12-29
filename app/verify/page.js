@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
@@ -35,11 +35,13 @@ async function authHeader() {
 
 export default function VerifyPage() {
   const router = useRouter();
+  const fileRef = useRef(null);
   const [status, setStatus] = useState("loading");
   const [message, setMessage] = useState("");
   const [link, setLink] = useState(null);
   const [busy, setBusy] = useState(false);
   const [justVerified, setJustVerified] = useState(false);
+  const [chosenName, setChosenName] = useState("");
 
   useEffect(() => {
     load();
@@ -141,6 +143,7 @@ export default function VerifyPage() {
       setMessage("Could not save your photo: " + err.message);
     }
     setBusy(false);
+    setChosenName("");
     e.target.value = "";
   }
 
@@ -201,8 +204,46 @@ export default function VerifyPage() {
         <p className="text-sm" style={{ color: "var(--muted)" }}>
           Choose a clear photo of your face. Any size works, because it's shrunk automatically.
         </p>
-        <input type="file" accept="image/*" onChange={uploadPhoto} disabled={busy} className="text-sm" />
-        {busy && <p className="text-sm">Saving photo...</p>}
+
+        <input
+          ref={fileRef}
+          id="photo-input"
+          type="file"
+          accept="image/*"
+          className="sr-only"
+          disabled={busy}
+          onChange={(e) => {
+            setChosenName(e.target.files[0]?.name || "");
+            uploadPhoto(e);
+          }}
+        />
+
+        <label
+          htmlFor="photo-input"
+          className="flex w-full cursor-pointer flex-col items-center gap-3 rounded-2xl border-2 border-dashed p-6 transition hover:scale-[1.01]"
+          style={{ borderColor: "var(--brand)", background: "#fff0f3" }}
+        >
+          <span
+            className="flex h-14 w-14 items-center justify-center rounded-full text-white"
+            style={{ background: "linear-gradient(90deg, var(--brand), var(--accent))" }}
+            aria-hidden="true"
+          >
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="5" width="18" height="14" rx="2" />
+              <circle cx="9" cy="10" r="2" />
+              <path d="M21 16l-5-5-8 8" />
+            </svg>
+          </span>
+
+          <span className="text-base font-bold" style={{ color: "var(--ink)" }}>
+            {busy ? "Uploading your photo..." : "Tap to choose a photo"}
+          </span>
+
+          <span className="text-xs" style={{ color: "var(--muted)" }}>
+            {chosenName ? `Selected: ${chosenName}` : "JPG or PNG, from your gallery or camera"}
+          </span>
+        </label>
+
         {message && <p className="text-sm font-semibold text-rose-600">{message}</p>}
       </Shell>
     );
